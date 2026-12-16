@@ -94,3 +94,51 @@ test('rotated tile corners stay inside the physical table boundary',()=>{
   assert.ok(Math.abs(b.x)<=.414-rx+1e-6)
   assert.ok(Math.abs(b.z)<=.414-rz+1e-6)
 })
+
+
+test('a held tile follows the pinch with a short weighted lag, then settles on target',()=>{
+  const table=new Table()
+  const b=tile(0,0,.0118,.16,{owner:7})
+  table.tiles=[b]
+  const grip={group:[b],x:0,z:.16,tx:.08,tz:.16,height:.05,vx:0,vz:0,
+    offsets:[{x:0,y:0,z:0}]}
+  table.carry(grip,1/60)
+  assert.ok(grip.x>0&&grip.x<grip.tx,'the tile should not teleport to the finger')
+  for(let i=0;i<120;i++)table.carry(grip,1/60)
+  assert.ok(Math.abs(grip.x-grip.tx)<.001,'the tile should settle accurately without wobble')
+})
+
+test('a firm finger sweep transfers much more momentum than a gentle nudge',()=>{
+  const impulse=previousX=>{
+    const table=new Table(),b=tile(0,0,.0118,.16)
+    table.tiles=[b]
+    table.push({x:-.01,y:.026,z:.16},{x:previousX,y:.026,z:.16},.03)
+    return b.vx
+  }
+  const gentle=impulse(-.0135)
+  const firm=impulse(-.06)
+  assert.ok(gentle>0,'a gentle nudge should move the tile')
+  assert.ok(firm>gentle*4,'a firm sweep should feel clearly stronger')
+  assert.ok(firm<=.62,'a firm sweep must remain controlled')
+})
+
+test('a released tile keeps only a small capped amount of hand momentum',()=>{
+  const table=new Table(),key=9
+  const b=tile(0,0,.0118,.16,{owner:key})
+  table.tiles=[b]
+  table.grips.set(key,{group:[b],x:0,z:.16,tx:0,tz:.16,height:.08,
+    vx:1.2,vz:-.8,offsets:[{x:0,y:0,z:0}]})
+  table.release(key,true)
+  assert.equal(b.owner,null)
+  assert.ok(b.vx>0&&b.vx<=.12,'release momentum should be subtle and capped')
+  assert.ok(b.vz<0&&b.vz>=-.12,'both axes should preserve only a small residual drift')
+})
+
+test('a tile landing on felt gets a tiny damped rebound and a landing sound',()=>{
+  const table=new Table(),b=tile(0,0,.012,.16,{vy:-1})
+  table.tiles=[b];table.idle=false
+  table.step(1/60)
+  assert.ok(Math.abs(b.y-(.0008+b.h))<1e-6,'the tile should settle at the felt surface')
+  assert.ok(b.vy>0&&b.vy<=.16,'the rebound should be subtle, not a bounce')
+  assert.equal(table.sound.kind,'drop')
+})
