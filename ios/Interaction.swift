@@ -83,9 +83,9 @@ import simd
         guard context.exception == nil, let state = run("frame",[0,0])?.toDictionary(),
               let rows = state["tiles"] as? [[NSNumber]], rows.count == 144 else { return nil }
         context.exceptionHandler = { [weak self] _, e in self?.onFailure?(e?.toString() ?? "牌桌运行异常") }
-        let white = SimpleMaterial(color:UIColor(red:1,green:0.98,blue:0.92,alpha:1),roughness:0.34,isMetallic:false)
+        let white = SimpleMaterial(color:UIColor(red:1,green:0.98,blue:0.92,alpha:1),roughness:0.27,isMetallic:false)
         let tint = green ? UIColor(red:0.05,green:0.48,blue:0.35,alpha:1) : UIColor(red:0.14,green:0.36,blue:0.77,alpha:1)
-        let back = SimpleMaterial(color:tint,roughness:0.28,isMetallic:false)
+        let back = SimpleMaterial(color:tint,roughness:0.31,isMetallic:false)
         let frontMesh = MeshResource.generateBox(size:[0.033,0.045,0.016],cornerRadius:0.0023)
         let rearMesh = MeshResource.generateBox(size:[0.03296,0.04496,0.0076],cornerRadius:0.0016)
         let printMesh = MeshResource.generatePlane(width:0.029,height:0.0405)
@@ -96,7 +96,7 @@ import simd
                 let rect = CGRect(x:((id-1)%8)*128,y:((id-1)/8)*192,width:128,height:192)
                 guard let image = sheet.cropping(to:rect),
                       let texture = try? TextureResource.generate(from:image,options:.init(semantic:.color)) else { return nil }
-                var ink = SimpleMaterial()
+                var ink = SimpleMaterial(color:.white,roughness:0.38,isMetallic:false)
                 ink.color = .init(tint:.white,texture:.init(texture))
                 let body = ModelEntity(mesh:frontMesh,materials:[white])
                 let rear = ModelEntity(mesh:rearMesh,materials:[back])
