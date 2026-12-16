@@ -162,22 +162,30 @@ export class Table {
       zMax=Math.min(zMax,edge-b.l-Math.abs(g.offsets[i].z))
     })
     const tx=clamp(g.tx,-xMax,xMax),tz=clamp(g.tz,-zMax,zMax)
+    g.vx??=0;g.vz??=0;g.vy??=0;g.currentHeight??=g.height
     if(snap){
       g.x=tx;g.z=tz;g.vx=0;g.vz=0
+      g.currentHeight=g.height;g.vy=0
     }else{
       // A held tile follows the pinch through a critically damped spring.
       // The short lag and bounded speed make it feel solid without wobbling.
       const frequency=22,stiffness=frequency*frequency,damping=2*frequency
       const ax=(tx-g.x)*stiffness-g.vx*damping
       const az=(tz-g.z)*stiffness-g.vz*damping
+      const ay=(g.height-g.currentHeight)*stiffness-g.vy*damping
       g.vx=clamp(g.vx+ax*dt,-1.15,1.15)
       g.vz=clamp(g.vz+az*dt,-1.15,1.15)
+      g.vy=clamp(g.vy+ay*dt,-.65,.65)
       g.x=clamp(g.x+g.vx*dt,-xMax,xMax)
       g.z=clamp(g.z+g.vz*dt,-zMax,zMax)
+      g.currentHeight=clamp(g.currentHeight+g.vy*dt,.016,.21)
       if(Math.abs(tx-g.x)<.00018&&Math.abs(g.vx)<.006){g.x=tx;g.vx=0}
       if(Math.abs(tz-g.z)<.00018&&Math.abs(g.vz)<.006){g.z=tz;g.vz=0}
+      if(Math.abs(g.height-g.currentHeight)<.00018&&Math.abs(g.vy)<.006){
+        g.currentHeight=g.height;g.vy=0
+      }
     }
-    let bottom=g.height
+    let bottom=g.currentHeight
     g.group.forEach((b,i)=>{
       const o=g.offsets[i]
       b.x=g.x+o.x;b.z=g.z+o.z
