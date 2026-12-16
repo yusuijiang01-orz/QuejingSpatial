@@ -621,7 +621,11 @@ function frame(time){
     const held=game.grips.values().next().value?.group[0]
     if(held)game.handTargets[0]={pose:held}
   }
-  if(game.sound){sound.play(game.sound);game.sound=''}
+  if(game.sound){
+    const event=typeof game.sound==='string'?{kind:game.sound}:game.sound
+    sound.play(event.kind,event.intensity??1,event.pan??0)
+    game.sound=''
+  }
   if(ready){
     rig.hand.expire(game.tracks,now)
     rig.draw(game,dt,.055*(1-T.MathUtils.smoothstep(now-began,0,.8)),green)

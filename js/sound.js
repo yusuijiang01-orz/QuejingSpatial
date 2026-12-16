@@ -64,19 +64,27 @@
         if (ctx.state !== 'running') ctx.resume().catch(() => {});
       } catch { enabled = false; }
     }
-    function play(kind) {
+    function play(kind, intensity = 1, pan = 0) {
       if (!enabled || !ctx || !master || !profiles[kind]) return;
       const buffer = buffers[kind] || (buffers[kind] = synth(ctx, kind));
+      const level = Math.max(.06, Math.min(1, Number.isFinite(intensity) ? intensity : 1));
+      const stereoPan = Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0));
       function strike(delay, gain, pitch) {
         const voice = ctx.createBufferSource(), volume = ctx.createGain();
+        const panner = typeof ctx.createStereoPanner === 'function' ? ctx.createStereoPanner() : null;
         voice.buffer = buffer;
         voice.playbackRate.value = pitch;
-        volume.gain.value = gain;
+        volume.gain.value = gain * level;
         voice.connect(volume);
-        volume.connect(master);
+        if (panner) {
+          panner.pan.value = stereoPan * .72;
+          volume.connect(panner);
+          panner.connect(master);
+        } else volume.connect(master);
         voice.start(ctx.currentTime + delay);
       }
-      const pitch = .956 + .088 * Math.random();
+      // Small pitch variation keeps repeated impacts from sounding machine-made.
+      const pitch = (.93 + .14 * Math.random()) * (1.025 - .035 * level);
       strike(0, 1, pitch);
       if (kind === 'drop') strike(.036, .08, pitch * 1.08);
       if (kind === 'hit') strike(.005, .46, pitch * .94);

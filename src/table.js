@@ -1,6 +1,6 @@
 // Shared by Safari and JavaScriptCore. Metres in felt space, Y up, +Z toward East.
+import {projectedRadius,overlapInfo,rayBox,closestPoint,resolveContact} from './tile-physics.js'
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b)), edge=.414, eps=.00001
-const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export function at(r,y){
   const t=(y-r.o[1])/r.d[1]
   return t>0 && t<8 ? {x:r.o[0]+t*r.d[0],z:r.o[2]+t*r.d[2]} : null
@@ -10,14 +10,15 @@ function size(b){
   b.w=b.turn%2?(b.face===0?.011:.0225):.0165
   b.l=b.turn%2?.0165:(b.face===0?.011:.0225)
 }
-const over=(a,b)=>Math.abs(a.x-b.x)<a.w+b.w-eps && Math.abs(a.z-b.z)<a.l+b.l-eps
-const contact=(a,b)=>over(a,b)&&Math.abs(a.y-b.y)<a.h+b.h-eps
+const over=(a,b)=>!!overlapInfo(a,b)
 const limit=b=>{
-  b.x=clamp(b.x,b.w-edge,edge-b.w)
-  b.z=clamp(b.z,b.l-edge,edge-b.l)
+  const rx=projectedRadius(b,1,0),rz=projectedRadius(b,0,1)
+  b.x=clamp(b.x,rx-edge,edge-rx)
+  b.z=clamp(b.z,rz-edge,edge-rz)
 }
 export function floorHeight(b){
-  const r=Math.hypot(Math.max(0,Math.abs(b.x)-b.w),Math.max(0,Math.abs(b.z)-b.l))
+  const rx=projectedRadius(b,1,0),rz=projectedRadius(b,0,1)
+  const r=Math.hypot(Math.max(0,Math.abs(b.x)-rx),Math.max(0,Math.abs(b.z)-rz))
   return r<.039?.028:r<.08?.006:.0008
 }
 export function supportHeight(b,tiles,maxGap=Infinity){
@@ -28,17 +29,6 @@ export function supportHeight(b,tiles,maxGap=Infinity){
     if(gap>=-.04&&gap<=maxGap)height=Math.max(height,top)
   }
   return height
-}
-function rayBox(b,r,pad){
-  let lo=0,hi=8
-  for(let i=0;i<3;i++){
-    const x=[b.x,b.y,b.z][i]-r.o[i], h=[b.w,b.h,b.l][i]+pad, v=r.d[i]
-    if(Math.abs(v)<1e-7){if(Math.abs(x)>h)return Infinity;continue}
-    const a=(x-h)/v,c=(x+h)/v
-    lo=Math.max(lo,Math.min(a,c));hi=Math.min(hi,Math.max(a,c))
-    if(lo>hi)return Infinity
-  }
-  return lo
 }
 export class Table {
   constructor(){this.reset()}
@@ -56,6 +46,11 @@ export class Table {
         vx:0,vy:0,vz:0,yaw:0,omega:0,owner:null}
       size(b);this.tiles.push(b)
     }
+  }
+  soundEvent(kind,intensity=1,pan=0){
+    const current=this.sound
+    if(!current||typeof current!=='object'||intensity>=current.intensity)
+      this.sound={kind,intensity:clamp(intensity,.08,1),pan:clamp(pan,-1,1)}
   }
   // Free-play opening: 4 x (22 wall tiles + 13 standing + 1 discard).
   sit(){
@@ -114,7 +109,7 @@ export class Table {
     if(!p)return false
     for(const a of group){a.transition=null;a.owner=key;a.vx=a.vy=a.vz=0;a.omega=0}
     const g={order:++this.serial,group,x,z,initial:at(r,.0233),dx:x-p.x,dz:z-p.z,plane,vx:0,vz:0,tx:x,tz:z,height:.061}
-    this.grips.set(key,g);this.selected=group;this.count++;this.sound='grab'
+    this.grips.set(key,g);this.selected=group;this.count++;this.soundEvent('grab',.56,x/edge)
     this.note=group.length===4?'已抓四张':'已抓一张'
     this.layout(g,false)
     this.idle=false
@@ -269,13 +264,16 @@ export class Table {
     for(const b of this.tiles){
       if(b.owner!==null||b.static||filter&&!filter(b)||Math.abs(b.y-p.y)>b.h+r)continue
       const x=b.x-p.x,z=b.z-p.z
-      if(Math.hypot(Math.max(0,Math.abs(x)-b.w),Math.max(0,Math.abs(z)-b.l))>r||x*dx+z*dz<0)continue
-      const influence=clamp(1-Math.hypot(x,z)/(r+Math.max(b.w,b.l)),.12,1)
+      if(x*dx+z*dz<0)continue
+      const nearest=closestPoint(b,p.x,p.z)
+      const distance=Math.hypot(nearest.x-p.x,nearest.z-p.z)
+      if(distance>r)continue
+      const influence=clamp(1-distance/(r+.002),.12,1)
       const impulseX=dx/v*speed*influence,impulseZ=dz/v*speed*influence
       b.vx=clamp(b.vx+impulseX,-.62,.62)
       b.vz=clamp(b.vz+impulseZ,-.62,.62)
-      // An off-centre fingertip sweep gives the tile a small, damped spin.
-      const leverX=p.x-b.x,leverZ=p.z-b.z
+      // Apply the fingertip impulse at the nearest point on the rotated tile.
+      const leverX=nearest.x-b.x,leverZ=nearest.z-b.z
       b.omega=clamp((b.omega||0)+(leverZ*impulseX-leverX*impulseZ)*1600,-8,8)
       touched=true
     }
@@ -303,42 +301,25 @@ export class Table {
         b.x+=b.vx*dt;b.z+=b.vz*dt;limit(b)
         let support=floorHeight(b)
         for(const c of sorted){
-          if(c===b||!over(b,c))continue
+          if(c===b)continue
+          const hit=overlapInfo(b,c)
+          if(!hit)continue
           if(c.y+c.h<=lastY-b.h+.001){
             support=Math.max(support,c.y+c.h)
-          }else if(contact(b,c)){
-            const dx=b.x-c.x,dz=b.z-c.z
-            const sx=b.w+c.w-Math.abs(dx),sz=b.l+c.l-Math.abs(dz)
-            const fixed=c.owner!==null||c.static
-            if(sx<sz){
-              const nx=Math.sign(dx||1)
-              b.x+=nx*sx
-              const relative=(b.vx-c.vx)*nx
-              if(relative<0){
-                const impulse=-(1+.16)*relative/(fixed?1:2)
-                b.vx+=impulse*nx
-                if(!fixed)c.vx-=impulse*nx
-                const friction=clamp(-(b.vz-c.vz)*.08,-Math.abs(impulse)*.22,Math.abs(impulse)*.22)
-                b.vz+=friction;if(!fixed)c.vz-=friction
-              }else b.vx*=-.13
-            }else{
-              const nz=Math.sign(dz||1)
-              b.z+=nz*sz
-              const relative=(b.vz-c.vz)*nz
-              if(relative<0){
-                const impulse=-(1+.16)*relative/(fixed?1:2)
-                b.vz+=impulse*nz
-                if(!fixed)c.vz-=impulse*nz
-                const friction=clamp(-(b.vx-c.vx)*.08,-Math.abs(impulse)*.22,Math.abs(impulse)*.22)
-                b.vx+=friction;if(!fixed)c.vx-=friction
-              }else b.vz*=-.13
+          }else if(Math.abs(b.y-c.y)<b.h+c.h-eps){
+            const result=resolveContact(b,c,hit)
+            limit(b)
+            if(c.owner===null&&!c.static)limit(c)
+            if(result.impulse>.003){
+              const intensity=clamp(result.impulse*1.7,.12,1)
+              const pan=clamp((b.x+c.x)/(2*edge),-1,1)
+              this.soundEvent('hit',intensity,pan)
             }
-            limit(b);this.sound='hit'
           }
         }
         b.vy=Math.max(-2,b.vy-9.81*dt);b.y+=b.vy*dt
         if(b.y<=support+b.h){
-          if(b.vy<-.32)this.sound=support>.01?'hit':'drop'
+          if(b.vy<-.32)this.soundEvent(support>.01?'hit':'drop',clamp((-b.vy-.32)*.58,.12,1),b.x/edge)
           b.y=support+b.h;b.vy=0
           const damp=Math.exp(-dt*16)
           b.vx*=damp;b.vz*=damp
