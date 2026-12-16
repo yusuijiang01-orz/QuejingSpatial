@@ -53,7 +53,7 @@ export class Table {
       const x=(j-8.5)*.034-.067,z=.272
       const b={id:ids.pop(),n:this.tiles.length,turn:s,face:1,
         x:[x,z,-x,-z][s],z:[z,-x,-z,x][s],y:.0118+k*.022,
-        vx:0,vy:0,vz:0,owner:null}
+        vx:0,vy:0,vz:0,yaw:0,omega:0,owner:null}
       size(b);this.tiles.push(b)
     }
   }
@@ -112,7 +112,7 @@ export class Table {
     const x=group.reduce((s,b)=>s+b.x,0)/group.length,z=group.reduce((s,b)=>s+b.z,0)/group.length
     const plane=b.y,p=at(r,plane)
     if(!p)return false
-    for(const a of group){a.transition=null;a.owner=key;a.vx=a.vy=a.vz=0}
+    for(const a of group){a.transition=null;a.owner=key;a.vx=a.vy=a.vz=0;a.omega=0}
     const g={order:++this.serial,group,x,z,initial:at(r,.0233),dx:x-p.x,dz:z-p.z,plane,vx:0,vz:0,tx:x,tz:z,height:.061}
     this.grips.set(key,g);this.selected=group;this.count++;this.sound='grab'
     this.note=group.length===4?'已抓四张':'已抓一张'
@@ -224,7 +224,7 @@ export class Table {
     this.carry(g,.016,true)
     if(!held||what==='out'||dock){
       if(held)this.grips.delete(a[0].owner)
-      for(const b of a){b.owner=null;b.vx=b.vy=b.vz=0}
+      for(const b of a){b.owner=null;b.vx=b.vy=b.vz=0;b.omega=0}
     }
     if(what==='out')this.selected=[]
     this.note={stand:'已立牌',flip:'已翻牌',out:'已出牌'}[what]
@@ -256,7 +256,7 @@ export class Table {
       g.tx=g.x+dx;g.tz=g.z+dz
     }
     this.carry(g,.01,true)
-    for(const b of g.group){b.owner=null;b.vx=b.vz=b.vy=0}
+    for(const b of g.group){b.owner=null;b.vx=b.vz=b.vy=0;b.omega=0}
     this.grips.delete(key);this.idle=false
   }
   // A moving fingertip or palm transfers momentum instead of teleporting tiles.
@@ -271,8 +271,12 @@ export class Table {
       const x=b.x-p.x,z=b.z-p.z
       if(Math.hypot(Math.max(0,Math.abs(x)-b.w),Math.max(0,Math.abs(z)-b.l))>r||x*dx+z*dz<0)continue
       const influence=clamp(1-Math.hypot(x,z)/(r+Math.max(b.w,b.l)),.12,1)
-      b.vx=clamp(b.vx+dx/v*speed*influence,-.62,.62)
-      b.vz=clamp(b.vz+dz/v*speed*influence,-.62,.62)
+      const impulseX=dx/v*speed*influence,impulseZ=dz/v*speed*influence
+      b.vx=clamp(b.vx+impulseX,-.62,.62)
+      b.vz=clamp(b.vz+impulseZ,-.62,.62)
+      // An off-centre fingertip sweep gives the tile a small, damped spin.
+      const leverX=p.x-b.x,leverZ=p.z-b.z
+      b.omega=clamp((b.omega||0)+(leverZ*impulseX-leverX*impulseZ)*1600,-8,8)
       touched=true
     }
     if(touched)this.idle=false
@@ -294,6 +298,7 @@ export class Table {
       const sorted=this.tiles.slice().sort((a,b)=>a.y-b.y)
       for(const b of sorted){
         if(b.owner!==null||b.static)continue
+        b.yaw??=0;b.omega??=0
         const lastY=b.y
         b.x+=b.vx*dt;b.z+=b.vz*dt;limit(b)
         let support=floorHeight(b)
@@ -338,10 +343,15 @@ export class Table {
           const damp=Math.exp(-dt*16)
           b.vx*=damp;b.vz*=damp
           if(Math.hypot(b.vx,b.vz)<.007)b.vx=b.vz=0
-        }
+          b.omega*=Math.exp(-dt*12)
+        }else b.omega*=Math.exp(-dt*1.6)
+        b.yaw+=b.omega*dt
+        if(b.yaw>Math.PI)b.yaw-=Math.PI*2
+        else if(b.yaw< -Math.PI)b.yaw+=Math.PI*2
+        if(Math.abs(b.omega)<.015)b.omega=0
       }
       const moving=sorted.some(b=>b.owner===null&&!b.static&&
-        (Math.abs(b.vx)+Math.abs(b.vy)+Math.abs(b.vz)>.001))
+        (Math.abs(b.vx)+Math.abs(b.vy)+Math.abs(b.vz)>.001||Math.abs(b.omega)>.015))
       this.idle=!moving&&!this.grips.size
     }
   }
