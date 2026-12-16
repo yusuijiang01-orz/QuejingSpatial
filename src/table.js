@@ -268,9 +268,10 @@ export class Table {
     this.carry(g,.01,true)
     for(const b of g.group){
       b.owner=null
-      const transfer=place&&!g.dock
-      b.vx=transfer?clamp(releaseVx*.18,-.12,.12):0
-      b.vz=transfer?clamp(releaseVz*.18,-.12,.12):0
+      const releaseSpeed=Math.hypot(releaseVx,releaseVz)
+      const transfer=place&&!g.dock&&releaseSpeed>.015&&releaseSpeed<.28
+      b.vx=transfer?clamp(releaseVx*.12,-.035,.035):0
+      b.vz=transfer?clamp(releaseVz*.12,-.035,.035):0
       b.vy=0;b.omega=0
     }
     this.grips.delete(key);this.idle=false
