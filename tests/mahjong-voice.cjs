@@ -38,7 +38,7 @@ test('winning hand summary exposes the winning pattern, hand, melds and flowers'
     players:[
       {seat:0,hand:[],melds:[],flowers:[]},
       {seat:1,hand:[],melds:[],flowers:[]},
-      {seat:2,hand:[1,1,10,10,19,19,28,28],melds:[{type:'pong',tile:7},{type:'kong',tile:31}],flowers:[35]},
+      {seat:2,hand:[1,1,10,10,19,19,28,28],melds:[{type:'pong',tile:7},{type:'kong',tile:32}],flowers:[35]},
       {seat:3,hand:[],melds:[],flowers:[]}
     ]
   })
