@@ -409,6 +409,7 @@ export class LongyanMatch {
 
   nextRound() {
     if (!this.game || this.game.phase !== 'finished') return false;
+    this.totalScores = this.game.players.map(player => player.score);
     const dealer = this.game.advanceDealer({
       winner: this.game.winner,
       draw: this.game.winner == null
