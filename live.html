@@ -5,9 +5,23 @@
 <body>
 <video autoplay muted playsinline id="cam"></video><canvas id="view" aria-label="可直接抓牌的三维麻将桌"></canvas><canvas id="ui"></canvas>
 <header><a href="./" aria-label="返回主页">‹ 雀境</a><div id="state" role="status">正在摆牌…</div><button id="help" aria-label="操作说明">?</button></header>
-<aside><button id="perspective" aria-label="切换练习视角">座位</button><button id="setup">实景定位</button><button id="deal">洗牌</button><button id="audio" aria-label="音效">音效开</button></aside>
+<aside><button id="perspective" aria-label="切换练习视角">座位</button><button id="setup">实景定位</button><button id="deal">洗牌</button><button id="mahjong">龙岩麻将</button><button id="audio" aria-label="音效">音效开</button></aside>
 <footer><p id="tip"></p>
 <button id="lock" hidden>固定在这里</button><nav><div class="choose" role="group" aria-label="抓牌数量"><button id="one" aria-pressed="true">单张</button><button id="four" aria-pressed="false">四张</button></div><button id="flip">翻牌</button><button id="stand">摆到面前</button><button id="out">出牌</button></nav></footer>
+<section id="mahjong-panel" hidden aria-label="龙岩麻将对局">
+  <div class="mahjong-head"><strong>雀境 · 龙岩麻将</strong><button id="mahjong-hide" aria-label="收起">收起</button></div>
+  <div class="mahjong-modes"><button id="mode-half" aria-pressed="true">半自摸</button><button id="mode-full" aria-pressed="false">全自摸</button><button id="mahjong-start" class="primary">开始对局</button></div>
+  <div id="mahjong-score">东家 0　南家 0　西家 0　北家 0</div>
+  <div id="mahjong-message" role="status">选择玩法，开始四人对局。点击面前的麻将牌打出。</div>
+  <div class="mahjong-actions">
+    <button id="mahjong-draw" hidden>摸牌</button><button id="mahjong-win" hidden class="primary">自摸 / 胡牌</button>
+    <button id="mahjong-pong" hidden>碰</button><button id="mahjong-kong" hidden>杠</button>
+    <button id="mahjong-pass" hidden>过</button><button id="mahjong-next" hidden class="primary">下一局</button>
+    <button id="mahjong-exit">退出对局</button>
+  </div>
+  <div id="mahjong-kong-menu" hidden></div>
+  <small id="mahjong-help">金牌禁止打出 · 不可吃牌、不可点炮胡 · AI 自动摸打</small>
+</section>
 <dialog id="start"><form method="dialog"><button class="close" aria-label="关闭">×</button></form>
 <small>雀境　/　实景定位</small><h2>先固定牌桌</h2>
 <p>横屏坐在桌前，镜头略向下，对准有纹理的桌面。手先移开，确认虚线框位置后再放桌。</p>
