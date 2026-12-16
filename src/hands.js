@@ -65,18 +65,24 @@ export class Hands extends Table {
       if(d>.08&&d<3)return {x:a.o[0]+a.d[0]*d,y:a.o[1]+a.d[1]*d,z:a.o[2]+a.d[2]*d}
       const q=at(a,height);return q&&{...q,y:height}
     }
-    const tips=[joint(4,.027),joint(8,.027),joint(9,.066)]
+    const contactIds=[4,8,12,16,20,9]
+    const contacts=contactIds.map(i=>joint(i,i===9?.066:.027))
     if(h.estimated){
-      for(const [i,j] of [4,8,9].entries()){
-        const d=h.estimated[j],a=r[j],y=a.o[1]+a.d[1]*d
-        if(y>-.012&&y<.077)tips[i]={x:a.o[0]+a.d[0]*d,y,z:a.o[2]+a.d[2]*d,near:true}
-      }
+      contactIds.forEach((id,k)=>{
+        const d=h.estimated[id],a=r[id],y=a.o[1]+a.d[1]*d
+        if(y>-.012&&y<.085)contacts[k]={x:a.o[0]+a.d[0]*d,y,z:a.o[2]+a.d[2]*d,near:true}
+      })
     }
-    if(!t.pinched&&ratio>.75&&t.tips&&now>(t.blockPushUntil||0)){
-      const pointing=gap(p[8],p[0])>1.5*span&&gap(p[12],p[0])<1.32*span
-      if(pointing)tips.forEach((q,i)=>{if(p[[4,8,9][i]].depth||q?.near&&t.tips[i]?.near||pointing&&i===1)this.push(q,t.tips[i],i===2?.031:.009)})
+    const pointing=gap(p[8],p[0])>1.5*span&&gap(p[12],p[0])<1.32*span
+    const openPalm=[8,12,16,20].filter(i=>gap(p[i],p[0])>1.22*span).length>=3
+    if(!t.pinched&&(pointing||openPalm)&&t.contacts&&now>(t.blockPushUntil||0)){
+      contacts.forEach((q,i)=>{
+        const previous=t.contacts[i]
+        const tracked=!!p[contactIds[i]].depth||q?.near&&previous?.near
+        if(q&&previous&&(tracked||openPalm&&i!==5))this.push(q,previous,i===5?.024:.013)
+      })
     }
-    t.tips=tips
+    t.contacts=contacts
     t.target=g?g.group[0]:this.pick(aim)
   }
 }
