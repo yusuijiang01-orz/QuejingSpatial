@@ -86,6 +86,7 @@ export function animateChanges(old,tiles,meta,held,insertion=-1){
     if(i<0){waiting.push(b);continue}
     const [o]=old.splice(i,1)
     if(o.x===b.x&&o.z===b.z&&o.y===b.y){
+      b.vx=o.vx||0;b.vy=o.vy||0;b.vz=o.vz||0
       if(o.pose.face!==b.face||o.pose.turn!==b.turn)animateTile(b,o.pose,.28,.004,null)
       else if(o.flight){b.flight=o.flight;b.motionPose=o.pose}
     }else animateTile(b,o.pose,.17,0,null)
