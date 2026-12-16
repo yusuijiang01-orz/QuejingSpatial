@@ -7,7 +7,7 @@ const { spawn } = require('node:child_process');
 const root = fs.realpathSync(__dirname);
 const port = process.argv[2] === '--tunnel' ? 34974 : 8765;
 const localURL = 'http://127.0.0.1:' + port + '/';
-const allowed = /^\/(?:(?:index|play|live|mark)\.html|(?:style|studio|live)\.css|models\/(?:(?:Floor|Tabletop)(?:Blue|Green)?\.usdz|(?:ar|mark)\.svg)|js\/[\w-][\w.-]*\.js|vendor\/(?:vision_bundle\.mjs|hand_landmarker\.task|wasm\/[\w-][\w.-]*\.(?:wasm|js)))$/;
+const allowed = /^\/(?:(?:index|studio|play|live|mark)\.html|(?:style|studio|studio-view|live)\.css|models\/(?:(?:Floor|Tabletop)(?:Blue|Green)?\.usdz|(?:ar|mark)\.svg)|js\/[\w-][\w.-]*\.js|vendor\/(?:vision_bundle\.mjs|hand_landmarker\.task|wasm\/[\w-][\w.-]*\.(?:wasm|js)))$/;
 const mime = {
   '.usdz':'model/vnd.usdz+zip',
   '.svg':'image/svg+xml',

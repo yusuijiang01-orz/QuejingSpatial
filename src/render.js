@@ -4,11 +4,11 @@ import {handLayer} from './handLayer.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {machine,TOP} from './machine.js'
-export function sceneFor(canvas){
+export function sceneFor(canvas,theme="lake"){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.018,10)
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})
   renderer.setPixelRatio(Math.min(devicePixelRatio,2))
-  const table=machine(true)
+  const table=machine(true,theme)
   table.root.position.y=-TOP;table.base.visible=false;scene.add(table.root)
   scene.add(new T.HemisphereLight(0xfffaff,0xb2d4ff,1.82))
   const sun=new T.DirectionalLight(0xfff4df,2.08)

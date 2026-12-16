@@ -1,3 +1,4 @@
+import {readProfile,recordRound,readScene,scenes,signed} from '../js/profile.js'
 import {PlaneAnchor,guide} from './anchor.js'
 import {Seat} from './seat.js'
 import * as T from 'three'
@@ -16,6 +17,7 @@ const downsample=document.createElement('canvas'),scan=downsample.getContext('2d
 const touch=new Map()
 game.sit()
 let seat,showingHand=true,controls=true
+let recorded=new WeakSet(),lastTotal=0,lastDelta=0
 let match=null,matchMode=false,matchTimer=null,matchTiles=new Map(),matchModeChoice='half'
 let rivers=[],throwAim=null
 let grip=null,boardGame=null,wallHead=null,handSeen=0
@@ -294,8 +296,31 @@ function syncMatchToTable(held=null,insertion=-1){
   game.four=false;game.note='';game.sound='';game.idle=true
   if(cursor!==144)console.warn('龙岩麻将牌面映射数量异常',cursor,'/ 144')
 }
+function updateScore(){
+  const p=readProfile(),g=match?.game
+  $('score-total').textContent=signed(p.points)
+  $('score-session').textContent=g?g.players.map((v,i)=>['东','南','西','北'][i]+'家 '+signed(v.score)).join('　'):'尚未开始对局'
+  $('score-detail').textContent=g?.phase==='finished'?'本局积分 '+signed(lastDelta):'完成一局后更新本机战绩'
+  $('score-badge').textContent=g?'本场积分 '+signed(g.players[0].score):'积分'
+}
+$('table-settings').onclick=()=>$('table-menu').showModal()
+for(const [button,target] of [['menu-camera','setup'],['menu-seat','perspective'],['menu-audio','audio'],['menu-rules','help'],['menu-exit','mahjong-exit']]){
+  $(button).onclick=()=>{
+    $('table-menu').close()
+    if(target==='mahjong-exit'){if(matchMode)exitLongyanMatch()}
+    else $(target).click()
+  }
+}
+$('score-badge').onclick=()=>{updateScore();$('score-board').showModal()}
 function refreshMatchUI(){
   if(!match)return
+  if(match.phase==='finished'&&!recorded.has(match.game)){
+    recorded.add(match.game)
+    const total=match.game.players[0].score
+    lastDelta=total-lastTotal;lastTotal=total
+    recordRound(lastDelta,match.game.winner===0)
+  }
+  updateScore()
   if(match.phase==='draw'&&match.turn===match.humanSeat&&!match.game.wall.length)match.humanDraw()
   const s=match.snapshot(),names=['东','南','西','北']
   $('mahjong-score').textContent='第'+s.round+'局　'+s.totalScores.map((score,i)=>names[i]+(i===s.dealer?'庄':'家')+' '+score).join('　')+'　牌墙 '+s.wallCount+'　金 '+(s.goldFaces||[]).map(tileName).join('/')
@@ -342,6 +367,7 @@ function scheduleMatchAI(delay=360){
 function startLongyanMatch(){
   if(!ready){$('mahjong-message').textContent='请先完成实景定位，或选择触屏练习模式。';return}
   if(matchTimer)clearTimeout(matchTimer)
+  lastTotal=0;lastDelta=0
   matchMode=true;match=new LongyanMatch({mode:matchModeChoice,humanSeat:0});match.start()
   matchPanelManual=false;matchPins.clear();$('mahjong-panel').hidden=true
   stop();began=now;document.body.classList.add('mahjong-playing')
@@ -713,5 +739,13 @@ document.addEventListener('visibilitychange',()=>{if(document.hidden){stop();if(
 addEventListener('pagehide',()=>{stop();closeCamera();vision?.close();vision=null})
 addEventListener('pageshow',e=>{if(e.persisted)enter('practice')})
 try{
-  rig=sceneFor(canvas);size();requestAnimationFrame(frame);start.showModal()
+  const theme=readScene()
+  document.body.dataset.scene=theme
+  $('state').dataset.room=scenes.find(s=>s.id===theme).name
+  $('room-name').textContent=scenes.find(s=>s.id===theme).name
+  rig=sceneFor(canvas,theme);size();requestAnimationFrame(frame);updateScore()
+  const launch=new URLSearchParams(location.search).get('play')
+  if(launch==='1'){
+    start.close();enter('practice').then(()=>startLongyanMatch())
+  }else start.showModal()
 }catch(e){$('state').textContent='无法启动 3D，请启用 WebGL';console.error(e)}

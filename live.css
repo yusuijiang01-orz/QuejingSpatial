@@ -106,3 +106,37 @@ dialog small,dialog a{color:#194ed2;font-weight:600}dialog h2{margin:6px 0;font-
 @media(orientation:landscape) and (min-height:360px){
   .playing.mahjong-playing aside{top:max(137px,36dvh)}
 }
+.table-tools{display:flex;align-items:center;gap:6px;pointer-events:auto}
+.table-tools #score-badge{font-size:12px;padding:7px 10px;color:#f2d59f;border-color:#b5915966;background:#271e16df}
+dialog#score-board{background:#182a24;color:#f3e8d0;border:1px solid #90764e}
+#score-board h2,#score-board h3{font-family:"Songti SC",STSong,SimSun,serif}
+.score-total{background:#2c382d;border:1px solid #776144;border-radius:7px;padding:14px;margin:12px 0}.score-total strong{display:block;color:#e9c783;font:700 32px Georgia,serif}
+#score-board p{color:#d9c9a8}
+body[data-scene=bamboo]{background:radial-gradient(ellipse at 50% 35%,#477a61,#203d31 60%,#10231c)}
+body[data-scene=amber]{background:radial-gradient(ellipse at 50% 35%,#855c49,#49302b 60%,#251b1a)}
+.mahjong-playing #state,.mahjong-playing #tip{color:#f4e2bd}
+.mahjong-playing #state,.mahjong-playing #tip,.mahjong-playing header a,.mahjong-playing aside button,.mahjong-playing #help{background:#26241cba;border-color:#b49a6266}
+@media(max-width:480px){.table-tools{gap:3px}.table-tools #score-badge{padding:6px}}
+body[data-scene=lake]{background:radial-gradient(ellipse at 50% 35%,#426981,#203c4e 60%,#10232e)}
+.mahjong-playing #state{border-radius:6px;line-height:1.3;padding:5px 12px}
+.mahjong-playing #state:before{content:attr(data-room);display:block;font-family:"Songti SC",STSong,SimSun,serif;font-weight:700;letter-spacing:.16em;color:#f1cd8c;font-size:13px}
+.mahjong-playing header a,.mahjong-playing aside button,.mahjong-playing #help,.mahjong-playing #tip,.table-tools #score-badge{border-radius:6px}
+.mahjong-playing aside button{background:#28241ce8;color:#eee0bd;border-color:#9e825477}
+.mahjong-playing #tip{border:1px solid #aa8d565c;background:#25221bdd;color:#f6e4bd}
+.mahjong-playing #mahjong-panel{background:#222b23f5;border-color:#a48b5d}
+.mahjong-playing #mahjong-panel button{background:#394437;border-color:#927b50;color:#f4e6cb;border-radius:6px}
+.mahjong-playing #mahjong-panel .primary{background:#a78043;color:#21170c}
+dialog#start,dialog#guide{background:#222e26;color:#f0e3c9;border:1px solid #987c50;border-radius:12px}
+dialog#start p,dialog#guide p{color:#d4c7ab}
+dialog#start button,dialog#guide button{background:#374537;color:#f4e8ce;border:1px solid #8d7951;border-radius:7px}
+dialog#start .primary,dialog#guide .primary{background:#c29b5b;color:#261b0e}
+dialog#start small,dialog#guide small,dialog#start a{color:#e3bc7e}
+@media(orientation:landscape) and (max-height:540px){.mahjong-playing #state:before{font-size:11px}.mahjong-playing #state{padding:3px 8px}}
+.mahjong-playing aside{display:none}
+body:not(.mahjong-playing) #table-settings{display:none}
+.table-tools #table-settings{font-size:12px;padding:7px 10px;border-radius:6px;background:#28241ce8;border-color:#9e825477}
+#table-menu{background:#222e26;color:#f0e3c9;border:1px solid #987c50}
+#table-menu small,#score-board small{color:#d7b780}
+.menu-actions{display:grid;gap:8px;margin-top:15px}
+#table-menu .menu-actions button{background:#374537;color:#f4e8ce;border:1px solid #8d7951}
+@media(max-width:480px){.table-tools #table-settings{padding:6px}}
