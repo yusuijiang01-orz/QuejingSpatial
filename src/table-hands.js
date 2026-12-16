@@ -111,7 +111,8 @@ export function makeHand(scene,seat,asset){
     bones[i].position.sub(rest[parent])
     bones[parent].add(bones[i])
   }
-  const skin=new T.MeshPhysicalMaterial({color:[0xd7aa91,0xc9957b,0xe0b39a,0xc58f75][seat],roughness:.52,metalness:0,clearcoat:.035,clearcoatRoughness:.68,sheen:.13,sheenRoughness:.82,vertexColors:true,bumpMap:skinBump||(skinBump=skinTexture()),bumpScale:.12})
+  const bumpMap=typeof document==='undefined'?null:(skinBump||(skinBump=skinTexture()))
+  const skin=new T.MeshPhysicalMaterial({color:[0xd7aa91,0xc9957b,0xe0b39a,0xc58f75][seat],roughness:.52,metalness:0,clearcoat:.035,clearcoatRoughness:.68,sheen:.13,sheenRoughness:.82,vertexColors:true,bumpMap,bumpScale:.12})
   const mesh=new T.SkinnedMesh(geometry,skin)
   mesh.frustumCulled=false
   mesh.add(bones[0]);mesh.updateMatrixWorld(true)
