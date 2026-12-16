@@ -576,6 +576,7 @@ export class LongyanGame {
     const pile = this.players[from].discards;
     if (pile[pile.length - 1] === tile) pile.pop();
     this.players[player].melds.push({ type: 'pong', tile, from, concealed: false });
+    this.players[player].tourLevel = 0;
     this.lastDiscard = null;
     this.lastDraw = null;
     this.turn = player;
@@ -592,6 +593,7 @@ export class LongyanGame {
     const pile = this.players[from].discards;
     if (pile[pile.length - 1] === tile) pile.pop();
     this.players[player].melds.push({ type: 'kong', tile, from, concealed: false, added: false });
+    this.players[player].tourLevel = 0;
     this.lastDiscard = null;
     this.turn = player;
     this.phase = 'draw';
@@ -604,6 +606,7 @@ export class LongyanGame {
     if (this.players[player].hand.filter(t => t === tile).length < 4) return false;
     if (!removeCopies(this.players[player].hand, tile, 4)) return false;
     this.players[player].melds.push({ type: 'kong', tile, from: player, concealed: true, added: false });
+    this.players[player].tourLevel = 0;
     this.phase = 'draw';
     this.events.push({ type: 'concealed-kong', player, tile });
     return this.drawWithReplacement(player, 'tail') !== false;
@@ -654,6 +657,7 @@ export class LongyanGame {
     const meld = this.players[player].melds[meldIndex];
     if (!meld || meld.type !== 'pong') return false;
     meld.type = 'kong';
+    this.players[player].tourLevel = 0;
     meld.added = true;
     meld.concealed = false;
     this.pendingKong = null;
