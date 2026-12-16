@@ -74,3 +74,35 @@ test('no chow or discard-win; full-auto disallows pong and open kong',()=>{
   assert.equal(R.MODE_RULES.full.canOpenKong,false)
   assert.equal(R.MODE_RULES.full.canConcealedKong,true)
 })
+
+test('gold discard advances single and double tour only from a one-tile gold wait',()=>{
+  const game=new R.LongyanGame({mode:'half'})
+  game.goldFaces=[9]
+  game.turn=0;game.phase='discard'
+  game.players[0].hand=[1,2,3,10,11,12,19,20,21,28,28,28,9,9]
+  assert.equal(game.canDiscardWildForTour(0,9),true)
+  assert.equal(game.discard(0,9),true)
+  assert.equal(game.players[0].tourLevel,1)
+  const waiting=[...game.players[0].hand,7]
+  const win=R.analyzeWin(waiting,{goldFaces:[9],winningTile:7,winMethod:'self-draw',tourLevel:1})
+  assert.equal(win.kind,'single-tour')
+  assert.equal(R.scoreMultiplier(win),5)
+
+  game.phase='discard';game.turn=0
+  game.players[0].hand=[1,2,3,10,11,12,19,20,21,28,28,28,9,9]
+  assert.equal(game.discard(0,9),true)
+  assert.equal(game.players[0].tourLevel,2)
+})
+
+test('seven-pairs tour has its own 3/6/12/24 multiplier ladder',()=>{
+  const sixPairs=[1,1,2,2,3,3,10,10,11,11,19,19]
+  const game=new R.LongyanGame({mode:'half'})
+  game.goldFaces=[9];game.turn=0;game.phase='discard'
+  game.players[0].hand=[...sixPairs,9,9]
+  assert.equal(game.canDiscardWildForTour(0,9),true)
+  assert.equal(game.discard(0,9),true)
+  assert.equal(game.players[0].tourLevel,1)
+  const win=R.analyzeWin([...sixPairs,9,20],{goldFaces:[9],winningTile:20,winMethod:'self-draw',tourLevel:1})
+  assert.equal(win.kind,'seven-pairs')
+  assert.equal(R.scoreMultiplier(win),6)
+})
