@@ -106,3 +106,25 @@ test('seven-pairs tour has its own 3/6/12/24 multiplier ladder',()=>{
   assert.equal(win.kind,'seven-pairs')
   assert.equal(R.scoreMultiplier(win),6)
 })
+
+test('full-auto indicators must be distinct without losing a tile from the wall',()=>{
+  const game=new R.LongyanGame({mode:'full'})
+  game.players[0].flowers=[]
+  game.wall=[6,7,7]
+  game.revealGoldIndicators()
+  assert.deepEqual(game.goldIndicators,[7,6])
+  assert.deepEqual(game.wall,[7])
+})
+
+test('抢金 transfers the physical indicator tile into the winner hand',()=>{
+  const game=new R.LongyanGame({mode:'half'})
+  game.goldIndicators=[9];game.goldFaces=[9]
+  game.phase='opening-claim'
+  game.players[1].hand=Array(13).fill(1)
+  game.openingClaims=[{player:1,kind:'rob-gold',win:{win:true,kind:'rob-gold'}}]
+  const before=game.players[1].hand.length
+  assert.ok(game.resolveOpeningClaim(1))
+  assert.equal(game.players[1].hand.length,before+1)
+  assert.deepEqual(game.goldIndicators,[])
+  assert.deepEqual(game.goldFaces,[9])
+})
