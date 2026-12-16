@@ -74,3 +74,35 @@ dialog small,dialog a{color:#194ed2;font-weight:600}dialog h2{margin:6px 0;font-
   #mahjong-score{font-size:11px}
   .mahjong-playing aside{top:auto;bottom:calc(114px + env(safe-area-inset-bottom))}
 }
+
+/* Keep the table available for direct tile interaction during a match. */
+.mahjong-playing #mahjong-panel{
+  top:max(52px,calc(env(safe-area-inset-top) + 46px));
+  left:auto;right:max(12px,env(safe-area-inset-right));transform:none;
+  width:min(300px,calc(100vw - 24px));max-height:48dvh;overflow:auto;
+}
+.mahjong-playing #mahjong-panel.match-prompt{
+  left:50%;right:auto;transform:translateX(-50%);width:max-content;
+  max-width:calc(100vw - 24px);padding:6px 9px;border-radius:14px;
+}
+.match-prompt .mahjong-head,.match-prompt #mahjong-score,
+.match-prompt #mahjong-help,.match-prompt #mahjong-exit{display:none}
+.match-prompt #mahjong-message{min-height:0;padding:3px 5px;font-size:12px}
+.match-prompt .mahjong-actions{gap:5px}
+.match-prompt .mahjong-actions button{padding:6px 12px!important}
+@media(orientation:landscape){
+  .mahjong-playing #mahjong-panel:not(.match-prompt){max-height:55dvh}
+}
+@media(orientation:landscape){
+  .mahjong-playing:has(#mahjong-panel.match-prompt:not([hidden])) #state{visibility:hidden}
+  .mahjong-playing #mahjong-panel.match-prompt{
+    top:max(5px,env(safe-area-inset-top));display:flex;align-items:center;flex-wrap:wrap;
+    justify-content:center;gap:6px;padding:4px 7px;max-width:calc(100vw - 186px - env(safe-area-inset-left) - env(safe-area-inset-right))
+  }
+  .match-prompt .mahjong-modes{display:none}
+  .match-prompt #mahjong-message{max-width:44vw}
+  .match-prompt #mahjong-kong-menu{margin:0;flex-wrap:wrap}
+}
+@media(orientation:landscape) and (min-height:360px){
+  .playing.mahjong-playing aside{top:max(137px,36dvh)}
+}

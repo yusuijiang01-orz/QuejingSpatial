@@ -3,6 +3,7 @@ import {Seat} from './seat.js'
 import * as T from 'three'
 import {AR} from 'js-aruco2'
 import {Hands} from './hands.js'
+import {insertionIndex,reorderHand,wallLayout,rackLayout,meldFaces,riverSpot,rackSlot,canThrowDraw,finishDraw,takeGrip,moveGrip,followGrip,animateTile,advanceTile,animateChanges} from './match-motion.js'
 import {at} from './table.js'
 import {estimate,focal} from './pose.js'
 import {sceneFor} from './render.js'
@@ -16,11 +17,16 @@ const touch=new Map()
 game.sit()
 let seat,showingHand=true,controls=true
 let match=null,matchMode=false,matchTimer=null,matchTiles=new Map(),matchModeChoice='half'
+let rivers=[],throwAim=null
+let grip=null,boardGame=null,wallHead=null,handSeen=0
+let matchPins=new Map(),matchPanelManual=false
 let anchor=null,lastFrame=-1,failed=false
 let rig,mode='practice',vision,loading,status='',points=[],ready=false,prev=0,lastMark=-1,lastScan=-1,seen=0
 let now=0,w,h,view,green=false,began=-2,nextTip=0,tip='',pending=false,wasReady=false,trackingLostAt=0
 function say(s,sec=2){tip=s;nextTip=performance.now()/1000+sec}
 function stop(){
+  if(grip)releaseMatch(grip.key,false)
+  matchPins.clear()
   for(const k of game.grips.keys())game.release(k,false)
   game.tracks=[];touch.clear();rig?.hand.reset()
 }
@@ -162,11 +168,29 @@ function observe(){
     const p=v.points.map(pt=>({...view.point(pt),z:pt.z*view.width}))
     return {p,r:p.map(pt=>ray(pt.x,pt.y)),side:v.side,estimated:depthFit(p,v.world,rig.camera.userData.f)}
   }),now)
-  else game.tracks=values.slice(0,2).map(v=>{
-    const p=v.points.map(pt=>({...view.point(pt),z:pt.z*view.width}))
-    const span=(Math.hypot(p[0].x-p[9].x,p[0].y-p[9].y)+Math.hypot(p[5].x-p[17].x,p[5].y-p[17].y))/2
-    return {p,side:v.side,span,time:now,pinched:false,target:null,cursor:{x:(p[4].x+p[8].x)/2,y:(p[4].y+p[8].y)/2}}
-  })
+  else {
+    const seen=new Set()
+    game.tracks=values.slice(0,2).map(v=>{
+      const p=v.points.map(pt=>({...view.point(pt),z:pt.z*view.width}))
+      const span=(Math.hypot(p[0].x-p[9].x,p[0].y-p[9].y)+Math.hypot(p[5].x-p[17].x,p[5].y-p[17].y))/2
+      const cursor={x:(p[4].x+p[8].x)/2,y:(p[4].y+p[8].y)/2}
+      const key='hand'+(v.side||seen.size);seen.add(key)
+      const pin=matchPins.get(key)||{close:0,open:0,held:false}
+      const ratio=Math.hypot(p[4].x-p[8].x,p[4].y-p[8].y)/span
+      pin.close=ratio<.42?pin.close+1:0;pin.open=ratio>.58?pin.open+1:0
+      const aim=ray(cursor.x,cursor.y)
+      if(!pin.held&&pin.close>=2){pin.held=true;beginMatch(key,aim)}
+      if(grip?.key===key){
+        handSeen=now
+        if(!pin.open)moveGrip(grip,aim)
+        if(pin.open>=2)releaseMatch(key,true)
+      }
+      if(pin.open>=2)pin.held=false
+      matchPins.set(key,pin)
+      return {p,side:v.side,span,time:now,pinched:pin.held,target:null,cursor}
+    })
+    for(const key of matchPins.keys())if(!seen.has(key))matchPins.delete(key)
+  }
   if(showingHand)rig.hand.capture(video,view,w,h,game.tracks,now,false)
 }
 function closeCamera(){
@@ -185,6 +209,8 @@ function phaseLabel(){
   return g.phase
 }
 function setMatchTile(b,tile,x,z,y,turn=0,pose=0,meta=null){
+  b.concealed=meta?.zone==='hand'&&meta.seat!==0
+  b.wild=meta?.zone==='hand'&&meta.seat===0&&match.game.isWild(tile)
   b.id=tile;b.x=x;b.z=z;b.y=y;b.turn=turn;b.face=pose
   b.h=pose===0?.0225:.011
   b.w=turn%2?(pose===0?.011:.0225):.0165
@@ -192,49 +218,52 @@ function setMatchTile(b,tile,x,z,y,turn=0,pose=0,meta=null){
   b.vx=b.vy=b.vz=0;b.owner=null;b.transition=null
   if(meta)matchTiles.set(b.n,meta)
 }
-function syncMatchToTable(){
+function syncMatchToTable(held=null,insertion=-1){
   if(!match?.game)return
   const g=match.game, pool=game.tiles.slice().sort((a,b)=>a.n-b.n)
+  const old=boardGame===g?pool.map(b=>({...matchTiles.get(b.n),n:b.n,id:b.id,x:b.x,y:b.y,z:b.z,
+    pose:b.motionPose||{x:b.x,y:b.y,z:b.z,face:b.face,turn:b.turn},flight:b.flight})):[]
+  if(boardGame!==g){rivers=[[],[],[],[]];throwAim=null}
+  boardGame=g;grip=null
+  for(const b of pool){b.motionPose=null;b.flight=null}
   matchTiles.clear();let cursor=0
   const put=(tile,x,z,y,turn=0,pose=0,meta=null)=>{
     const b=pool[cursor++]
     if(b)setMatchTile(b,tile,x,z,y,turn,pose,meta)
     return b
   }
+  const racks=g.players.map(p=>rackLayout(p.melds,p.hand.length))
   const positions=[
-    (i,n)=>({x:(i-(n-1)/2)*.034+(n===14&&i===n-1?.012:0),z:.39,y:.0233,turn:0,pose:0}),
-    (i,n)=>({x:.39,z:-(i-(n-1)/2)*.034,y:.0118,turn:1,pose:1}),
-    (i,n)=>({x:-(i-(n-1)/2)*.034,z:-.39,y:.0118,turn:2,pose:1}),
-    (i,n)=>({x:-.39,z:(i-(n-1)/2)*.034,y:.0118,turn:3,pose:1})
+    (i,n)=>({x:(i-(n-1)/2)*.034+(n===14&&i===n-1?.012:0),z:.37,y:.0233,turn:0,pose:0}),
+    (i,n)=>({x:.39,z:-(i-(n-1)/2)*.034,y:.0233,turn:1,pose:0}),
+    (i,n)=>({x:-(i-(n-1)/2)*.034,z:-.39,y:.0233,turn:2,pose:0}),
+    (i,n)=>({x:-.39,z:(i-(n-1)/2)*.034,y:.0233,turn:3,pose:0})
   ]
   for(const player of g.players){
     const pos=positions[player.seat]
-    player.hand.forEach((tile,i)=>{const p=pos(i,player.hand.length);put(tile,p.x,p.z,p.y,p.turn,p.pose,{zone:'hand',seat:player.seat,tile})})
+    const seat=player.seat,offset=racks[seat].center
+    player.hand.forEach((tile,i)=>{
+      const p=pos(i,player.hand.length)
+      put(tile,p.x+[offset,0,-offset,0][seat],p.z+[0,-offset,0,offset][seat],
+        p.y,p.turn,p.pose,{zone:'hand',seat,tile,index:i})
+    })
   }
+  for(const p of g.players)rivers[p.seat].length=Math.min(rivers[p.seat].length,p.discards.length)
   for(const player of g.players){
-    const seat=player.seat, turn=seat
+    const seat=player.seat
     player.discards.forEach((tile,i)=>{
-      const row=Math.floor(i/6),col=i%6;let x,z
-      if(seat===0){x=(col-2.5)*.034;z=.12+row*.034}
-      else if(seat===2){x=(2.5-col)*.034;z=-.12-row*.034}
-      else if(seat===1){x=.12+row*.034;z=(2.5-col)*.034}
-      else{x=-.12-row*.034;z=(col-2.5)*.034}
-      put(tile,x,z,.0233,turn,0,{zone:'discard',seat,tile})
+      const spot=rivers[seat][i]??=riverSpot(seat,rivers.flat(),seat===0?throwAim:null)
+      put(tile,spot.x,spot.z,.0118,spot.turn,-1,{zone:'discard',seat,tile,slot:i})
     })
-  }
-  for(const player of g.players){
     player.melds.forEach((meld,meldIndex)=>{
-      const count=meld.type==='pong'?3:4
-      for(let i=0;i<count;i++){
-        let x,z,turn=player.seat
-        if(player.seat===0){x=-.30+meldIndex*.14+i*.034;z=.33}
-        else if(player.seat===2){x=.30-meldIndex*.14-i*.034;z=-.33}
-        else if(player.seat===1){x=.33;z=.30-meldIndex*.14-i*.034}
-        else{x=-.33;z=-.30+meldIndex*.14+i*.034}
-        put(meld.tile,x,z,.0233,turn,0,{zone:'meld',seat:player.seat,tile:meld.tile})
-      }
+      meldFaces(meld).forEach((face,i)=>{
+        const offset=racks[seat].groups[meldIndex]+i*.034
+        put(meld.tile,[offset,.37,-offset,-.37][seat],[.37,-offset,-.37,offset][seat],
+          .0118,seat,face,{zone:'meld',seat,tile:meld.tile,slot:meldIndex*4+i})
+      })
     })
   }
+  throwAim=null
   for(const player of g.players){
     player.flowers.forEach((tile,i)=>{
       let x,z
@@ -245,36 +274,40 @@ function syncMatchToTable(){
       put(tile,x,z,.0233,player.seat,0,{zone:'flower',seat:player.seat,tile})
     })
   }
-  const goldTiles=[]
-  g.goldIndicators.forEach((tile,i)=>{const b=put(tile,(i-(g.goldIndicators.length-1)/2)*.036,0,.047,0,0,{zone:'gold',tile});if(b)goldTiles.push(b)})
-  if(g.pendingKong)put(g.pendingKong.tile,.055,0,.0233,0,0,{zone:'pending-kong',tile:g.pendingKong.tile})
-  const wall=g.wall,perSide=Math.ceil(wall.length/4),slots=Math.ceil(perSide/2)
-  wall.forEach((tile,i)=>{
-    const side=Math.min(3,Math.floor(i/Math.max(1,perSide)))
-    const local=i-side*perSide,slot=Math.floor(local/2),layer=local%2
-    const offset=(slot-(slots-1)/2)*.034;let x,z,turn
-    if(side===0){x=offset;z=-.272;turn=2}
-    else if(side===1){x=.272;z=-offset;turn=1}
-    else if(side===2){x=-offset;z=.272;turn=0}
-    else{x=-.272;z=offset;turn=3}
-    put(tile,x,z,.0118+layer*.022,turn,1,{zone:'wall',tile})
+
+
+  if(g.pendingKong)put(g.pendingKong.tile,.091,0,.0118,0,-1,{zone:'pending-kong',tile:g.pendingKong.tile})
+  const head=g.events.filter(e=>e.type==='draw'&&e.source==='head').length
+  const layout=wallLayout(head,g.wall.length,g.goldIndicators.length)
+  g.goldIndicators.forEach((tile,i)=>{
+    const {x,y,z,turn}=layout.indicators[i]
+    put(tile,x,z,y,turn,-1,{zone:'gold',tile})
   })
-  game.grips.clear();game.tracks=[];game.selected=goldTiles
+  wallHead=null
+  g.wall.forEach((tile,i)=>{
+    const slot=head+i,{x,y,z,turn}=layout.wall[i]
+    const b=put(tile,x,z,y,turn,1,{zone:'wall',slot,tile})
+    if(!i)wallHead=b
+  })
+  if(old.length)animateChanges(old,pool,matchTiles,held,insertion)
+  game.grips.clear();game.tracks=[];game.selected=g.phase==='draw'&&g.turn===match.humanSeat&&wallHead?[wallHead]:[]
   game.four=false;game.note='';game.sound='';game.idle=true
   if(cursor!==144)console.warn('龙岩麻将牌面映射数量异常',cursor,'/ 144')
 }
 function refreshMatchUI(){
   if(!match)return
+  if(match.phase==='draw'&&match.turn===match.humanSeat&&!match.game.wall.length)match.humanDraw()
   const s=match.snapshot(),names=['东','南','西','北']
   $('mahjong-score').textContent='第'+s.round+'局　'+s.totalScores.map((score,i)=>names[i]+(i===s.dealer?'庄':'家')+' '+score).join('　')+'　牌墙 '+s.wallCount+'　金 '+(s.goldFaces||[]).map(tileName).join('/')
   let message=s.message||''
-  if(s.phase==='discard'&&s.turn===s.humanSeat)message+=' · 点击面前的牌打出'
-  else if(s.phase==='draw'&&s.turn===s.humanSeat)message+=' · 请摸牌'
+  if(s.phase==='discard'&&s.turn===s.humanSeat)message+=' · 把手牌推到桌内松开'
+  else if(s.phase==='draw'&&s.turn===s.humanSeat)message='抓住金框牌，直接打出或插入手牌'
   else if(s.phase==='finished')message+=(s.winner==null?' · 流局':' · '+names[s.winner]+'家获胜 '+(s.winSettlement?.multiplier??'')+'倍')
+  if(s.pendingPrompt==='claim')message=names[s.lastDiscard.player]+'家打出 '+tileName(s.lastDiscard.tile)+(s.humanClaim?.kong?' · 可碰杠':' · 可碰')
+  else if(s.humanKongs.length)message=s.humanKongs.map(o=>(o.type==='concealed'?'可暗杠 ':'可补杠 ')+tileName(o.tile)).join(' · ')
   $('mahjong-message').textContent=message
   $('mahjong-start').hidden=!!matchMode
   $('mode-half').hidden=!!matchMode;$('mode-full').hidden=!!matchMode
-  $('mahjong-draw').hidden=!(s.phase==='draw'&&s.turn===s.humanSeat)
   $('mahjong-win').hidden=!(s.humanWin||['opening-claim','rob-kong'].includes(s.pendingPrompt))
   $('mahjong-win').textContent=s.pendingPrompt==='opening-claim'?'抢金 / 胡牌':s.pendingPrompt==='rob-kong'?'抢杠胡':'自摸'
   $('mahjong-pong').hidden=!(s.pendingPrompt==='claim'&&s.humanClaim?.pong)
@@ -285,6 +318,11 @@ function refreshMatchUI(){
   $('mahjong-help').textContent=match.mode==='half'
     ?'半自摸：可碰杠、可抢杠胡；抢杠胡暂按2倍，杠/花分待确认。'
     :'全自摸：两张不同金，只能暗杠和自摸；4/5/6金倒暂按4/8/16倍，杠/花分待确认。'
+  const prompt=!!s.pendingPrompt||!!s.humanWin||s.phase==='finished'||(s.phase==='discard'&&s.turn===s.humanSeat&&s.humanKongs.length>0)
+  if(s.pendingPrompt||s.humanKongs.length||s.humanWin)matchPanelManual=false
+  const compact=!!matchMode&&!matchPanelManual
+  $('mahjong-panel').classList.toggle('match-prompt',compact)
+  if(compact)$('mahjong-panel').hidden=!prompt
 }
 function scheduleMatchAI(delay=360){
   if(matchTimer)clearTimeout(matchTimer)
@@ -293,6 +331,9 @@ function scheduleMatchAI(delay=360){
   matchTimer=setTimeout(()=>{
     matchTimer=null
     if(!ready||start.open||$('guide').open||!matchMode||!match)return
+    if(grip||game.tiles.some(b=>b.flight?.seat!=null&&b.flight.elapsed<b.flight.duration)){
+      scheduleMatchAI(90);return
+    }
     const action=match.stepAI()
     syncMatchToTable();refreshMatchUI()
     if(action!=='human-input'&&match.game.phase!=='finished'&&!match.pendingPrompt)scheduleMatchAI(action==='ai-draw'?520:360)
@@ -302,26 +343,103 @@ function startLongyanMatch(){
   if(!ready){$('mahjong-message').textContent='请先完成实景定位，或选择触屏练习模式。';return}
   if(matchTimer)clearTimeout(matchTimer)
   matchMode=true;match=new LongyanMatch({mode:matchModeChoice,humanSeat:0});match.start()
+  matchPanelManual=false;matchPins.clear();$('mahjong-panel').hidden=true
   stop();began=now;document.body.classList.add('mahjong-playing')
   syncMatchToTable();refreshMatchUI();scheduleMatchAI(420)
 }
 function exitLongyanMatch(){
   if(matchTimer)clearTimeout(matchTimer)
-  matchTimer=null;match=null;matchMode=false;matchTiles.clear()
+  grip=null;boardGame=null;wallHead=null;matchTimer=null;match=null;matchMode=false;matchTiles.clear()
+  matchPins.clear();matchPanelManual=false;$('mahjong-panel').classList.remove('match-prompt')
   document.body.classList.remove('mahjong-playing');$('mahjong-panel').hidden=true
   $('mahjong-start').hidden=false;$('mode-half').hidden=false;$('mode-full').hidden=false
-  for(const id of ['mahjong-draw','mahjong-win','mahjong-pong','mahjong-kong','mahjong-pass','mahjong-next'])$(id).hidden=true
+  for(const id of ['mahjong-win','mahjong-pong','mahjong-kong','mahjong-pass','mahjong-next'])$(id).hidden=true
   $('mahjong-kong-menu').hidden=true
   game.sit();game.idle=false;$('deal').textContent='洗牌';began=now;gripUI()
 }
-function handleMatchTap(r){
-  const picked=game.pick(r,0)
-  if(!picked)return
-  const meta=matchTiles.get(picked.n)
-  if(meta?.zone==='hand'&&meta.seat===match.humanSeat){
-    if(match.humanDiscard(meta.tile)){syncMatchToTable();refreshMatchUI();scheduleMatchAI(420)}
-    else $('mahjong-message').textContent=match.game.isWild(meta.tile)?'金牌或白板不能直接打出。':'现在不能打出这张牌。'
+function beginMatch(key,r){
+  if(game.tiles.some(b=>b.flight?.seat===0&&b.flight.elapsed<b.flight.duration))return
+  if(grip||!ready||match.phase==='finished'||match.pendingPrompt)return
+  let b=game.pick(r,.006)
+  const m=matchTiles.get(b?.n)
+  const own=m?.zone==='hand'&&m.seat===match.humanSeat
+  const draw=!own&&match.phase==='draw'&&match.turn===match.humanSeat
+  if(draw){
+    if(!wallHead)return
+    // The lower tile may be almost hidden behind a standing hand.
+    const v=new T.Vector3(wallHead.x,wallHead.y,wallHead.z).project(rig.camera)
+    const d=new T.Vector3(...r.d).applyQuaternion(rig.camera.quaternion.clone().invert())
+    const distance=Math.hypot(v.x*w/2-d.x*rig.camera.userData.f,v.y*h/2-d.y*rig.camera.userData.f)
+    if(b!==wallHead&&distance>23)return
+    b=wallHead
+  }else if(m?.zone!=='hand'||m.seat!==match.humanSeat)return
+  if(b.flight)return
+  grip=takeGrip(b,key,r,draw)
+  if(grip&&draw&&m?.slot!==matchTiles.get(b.n).slot)grip.origin={x:b.x,z:b.z}
+  if(grip){
+    grip.reachTime=mode==='practice'?.16:0
+    grip.canDiscard=match.phase==='discard'&&match.turn===match.humanSeat
+    grip.row=game.tiles.filter(t=>{const a=matchTiles.get(t.n);return a?.zone==='hand'&&a.seat===match.humanSeat})
+    grip.center=rackLayout(match.game.players[0].melds,grip.row.length).center
+    grip.index=m?.index
+    nextTip=0;game.selected=[];sound.play('grab')
   }
+}
+function releaseMatch(key,commit){
+  if(grip?.key!==key)return
+  const {b,pose,valid,draw,age,canDiscard,index,row}=grip
+  const held=grip
+  const to=draw&&valid?rackSlot(grip.x-grip.center,row.length):insertionIndex(grip,row)
+  grip=null
+  const hand=match.game.players[match.humanSeat].hand
+  if(draw&&commit&&age>=.09&&(valid||canThrowDraw(held))){
+    const result=finishDraw(match,held,to)
+    if(result==='discard')throwAim=held
+    if(result==='blocked')say('这张牌不能直接打出，已收入手牌')
+    if(result==='flower')say('已补花，请查看补牌')
+    matchPanelManual=false
+    syncMatchToTable(b.n,to);refreshMatchUI();scheduleMatchAI(440)
+    return
+  }
+  if(!draw&&commit&&age>=.09&&reorderHand(hand,index,to)){
+    syncMatchToTable(b.n,to)
+    return
+  }
+  if(!draw&&commit&&valid&&age>=.09&&canDiscard){
+    // The rules remove the first matching face. Keep the other copies in place.
+    const before=hand.slice()
+    if(!draw&&hand.indexOf(b.id)!==index)hand.unshift(hand.splice(index,1)[0])
+    const ok=match.humanDiscard(b.id)
+    if(ok)throwAim=held
+    if(ok||match.phase==='finished'){
+      matchPanelManual=false
+      syncMatchToTable(b.n);refreshMatchUI();scheduleMatchAI(440)
+      return
+    }
+    hand.splice(0,hand.length,...before)
+    say('这张牌暂时不能打出')
+  }
+  animateTile(b,pose,.24,.026,'drop')
+  if(age>.09)b.flight.seat=0
+  if(match.phase==='draw'&&match.turn===match.humanSeat)game.selected=[wallHead]
+}
+function matchTip(g){
+  if(grip?.draw){
+    if(canThrowDraw(grip))return grip.b.id>=35?'松手补花':'松手打出 '+tileName(grip.b.id)
+    if(grip.valid)return '松手插入手牌'
+    return grip.revealed?tileName(grip.b.id)+' · 放到桌内打出，拉回插牌':'提起看牌'
+  }
+  if(grip&&!grip.draw){
+    if(insertionIndex(grip,grip.row)>=0)return '松手插入'
+    if(!grip.canDiscard)return '左右拖动理牌'
+  }
+  if(grip)return grip.valid?(grip.draw?'松手收牌':'松手出牌'):(grip.draw?'拉到手牌处':'推过牌墙，放到桌内')
+  if(now<nextTip)return tip
+  if(g.turn===match.humanSeat){
+    if(g.phase==='discard')return '左右理牌 · 向桌心推送出牌'
+    if(g.phase==='draw')return '抓住金框牌 · 可直接打出或插入手牌'
+  }
+  return match.message||phaseLabel()
 }
 async function enter(which){
   if(pending)return
@@ -352,7 +470,13 @@ function hint(){
     document.body.classList.add('mahjong-playing')
     const g=match.game
     $('lock').hidden=true;$('out').disabled=true;$('one').disabled=true;$('four').disabled=true
-    $('tip').textContent=g.phase==='discard'&&g.turn===match.humanSeat?'点击面前的麻将牌打出':g.phase==='draw'&&g.turn===match.humanSeat?'点击「摸牌」':match.message||phaseLabel()
+    $('tip').textContent=matchTip(g)
+    if(ready&&!paused&&wallHead&&!grip&&g.phase==='draw'&&g.turn===match.humanSeat){
+      const v=new T.Vector3(wallHead.x,wallHead.y+.012,wallHead.z).project(rig.camera)
+      const x=(1+v.x)*w/2,y=(1-v.y)*h/2-8+2*Math.sin(now*4)
+      ctx.save();ctx.beginPath();ctx.moveTo(x-6,y-5);ctx.lineTo(x,y);ctx.lineTo(x+6,y-5)
+      ctx.lineWidth=3;ctx.strokeStyle='#ffda79';ctx.shadowColor='#392300';ctx.shadowBlur=3;ctx.stroke();ctx.restore()
+    }
     $('state').textContent='龙岩麻将 · '+phaseLabel()+' · 牌墙 '+g.wall.length
     document.body.classList.toggle('playing',ready&&!paused)
     return
@@ -400,7 +524,41 @@ function frame(time){
   }
   if(mode!=='practice'&&video.readyState<2&&ready)lost()
   if(game.note){say(game.note,1.2);game.note=''}
+  game.practice=mode==='practice';game.inMatch=matchMode
+  game.handTargets=[]
+  if(matchMode){
+    if(grip?.key.startsWith('hand')&&now-handSeen>.28)releaseMatch(grip.key,false)
+    if(grip){
+      followGrip(grip,dt)
+      if(mode==='practice')game.handTargets[0]={pose:grip.pose,reach:Math.min(1,grip.age/.16)}
+    }
+    const inserting=grip?.draw&&grip.valid
+    const to=inserting?rackSlot(grip.x-grip.center,grip.row.length):grip?insertionIndex(grip,grip.row):-1
+    for(const b of game.tiles){
+      const active=b.flight
+      const impact=advanceTile(b,dt)
+      if(impact&&active.seat!=null)game.handTargets[active.seat]={pose:b,reach:1}
+      if(impact)sound.play(impact)
+      const f=b.flight
+      if(f?.seat!=null&&f.elapsed>=-.24&&f.elapsed<f.duration&&(f.seat!==0||mode==='practice')){
+        game.handTargets[f.seat]={pose:b.motionPose,reach:Math.min(1,1+f.elapsed/.24)}
+      }
+      const i=grip?.row.indexOf(b)??-1
+      if(i>=0&&b!==grip.b&&!b.flight){
+        const shift=to<0?0:grip.index<i&&i<=to?-1:to<=i&&i<grip.index?1:0
+        if(inserting||shift||b.motionPose){
+          const pos=inserting?grip.center+(i+(i>=to?1:0)-grip.row.length/2)*.034:grip.row[i+shift].x
+          const x=T.MathUtils.lerp(b.motionPose?.x??b.x,pos,1-Math.exp(-24*dt))
+          b.motionPose={x,y:b.y,z:b.z,turn:b.turn,face:b.face}
+        }
+      }else if(!grip&&!b.flight&&b.motionPose)animateTile(b,b.motionPose,.13,0,null)
+    }
+  }
   game.expire(now);game.step(dt)
+  if(!matchMode&&mode==='practice'){
+    const held=game.grips.values().next().value?.group[0]
+    if(held)game.handTargets[0]={pose:held}
+  }
   if(game.sound){sound.play(game.sound);game.sound=''}
   if(ready){
     rig.hand.expire(game.tracks,now)
@@ -429,7 +587,11 @@ canvas.onpointerdown=e=>{
   if(!ready){if(mode==='manual')calibrate(p);return}
   if(now-began<.8)return
   const key='tap'+e.pointerId,r=ray(p.x,p.y)
-  if(matchMode){handleMatchTap(r);return}
+  if(matchMode){
+    beginMatch(key,r)
+    if(grip?.key===key)canvas.setPointerCapture(e.pointerId)
+    return
+  }
   const q=at(r,.012)
   if(q&&Math.hypot(q.x,q.z)<.078){rig.roll();sound.play('hit');return}
   if(game.grab(key,r)){
@@ -439,10 +601,16 @@ canvas.onpointerdown=e=>{
   }
 }
 canvas.onpointermove=e=>{
+  if(grip?.key==='tap'+e.pointerId)moveGrip(grip,ray(e.clientX,e.clientY))
   const t=touch.get(e.pointerId)
   if(t)game.move(t.key,ray(e.clientX,e.clientY))
 }
 function release(e){
+  if(grip?.key==='tap'+e.pointerId){
+    if(e.type==='pointerup')moveGrip(grip,ray(e.clientX,e.clientY))
+    releaseMatch(grip.key,e.type==='pointerup')
+    return
+  }
   const t=touch.get(e.pointerId)
   if(!t)return
   touch.delete(e.pointerId)
@@ -469,16 +637,18 @@ $('matte').onclick=()=>{
   $('matte').textContent=showingHand?'手部遮挡已开':'手部遮挡已关'
 }
 for(const id of ['seat','marker','manual','practice'])$(id).onclick=()=>enter(id)
-$('mahjong').onclick=()=>{$('mahjong-panel').hidden=!$('mahjong-panel').hidden}
-$('mahjong-hide').onclick=()=>$('mahjong-panel').hidden=true
+$('mahjong').onclick=()=>{
+  matchPanelManual=$('mahjong-panel').hidden||$('mahjong-panel').classList.contains('match-prompt')
+  $('mahjong-panel').classList.remove('match-prompt');$('mahjong-panel').hidden=!matchPanelManual
+}
+$('mahjong-hide').onclick=()=>{
+  matchPanelManual=false;$('mahjong-panel').hidden=true
+  if(match)refreshMatchUI()
+}
 $('mode-half').onclick=()=>{matchModeChoice='half';$('mode-half').setAttribute('aria-pressed','true');$('mode-full').setAttribute('aria-pressed','false')}
 $('mode-full').onclick=()=>{matchModeChoice='full';$('mode-full').setAttribute('aria-pressed','true');$('mode-half').setAttribute('aria-pressed','false')}
 $('mahjong-start').onclick=startLongyanMatch
 $('mahjong-exit').onclick=exitLongyanMatch
-$('mahjong-draw').onclick=()=>{
-  if(match)match.humanDraw()
-  syncMatchToTable();refreshMatchUI()
-}
 $('mahjong-win').onclick=()=>{
   if(!match)return
   if(match.pendingPrompt==='opening-claim')match.humanOpeningWin()
@@ -508,7 +678,7 @@ $('mahjong-kong').onclick=()=>{
     const menu=$('mahjong-kong-menu');menu.replaceChildren();menu.hidden=false
     for(const option of options){
       const button=document.createElement('button')
-      button.textContent=(option.type==='concealed'?'暗杠 ':'补杠 ')+option.tile
+      button.textContent=(option.type==='concealed'?'暗杠 ':'补杠 ')+tileName(option.tile)
       button.onclick=()=>{
         if(option.type==='concealed')match.humanConcealedKong(option.tile)
         else match.humanAddedKong(option.tile)

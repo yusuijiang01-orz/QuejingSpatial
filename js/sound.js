@@ -1,11 +1,11 @@
 (function () {
   'use strict';
   const Q = window.Q = window.Q || {};
-  // 短促的接触噪声叠加树脂牌身的非谐振动，落桌时增加桌板低频和一次轻微回弹。
+  // 绒布吸收高频，保留桌板低频和短促的陶瓷余音。
   const profiles = {
     grab: { modes: [[530,.11,.021],[1210,.15,.012],[2400,.07,.009]], noise:.24, decay:.022, filter:.21 },
     hit:  { modes: [[960,.21,.022],[2090,.29,.017],[3620,.22,.012],[5100,.09,.008]], noise:.44, decay:.005, filter:.83 },
-    drop: { modes: [[146,.34,.036],[324,.16,.023],[924,.18,.013],[1970,.13,.009]], noise:.45, decay:.009, filter:.45 }
+    drop: { modes: [[123,.38,.032],[239,.23,.021],[467,.11,.014],[1560,.035,.006]], noise:.32, decay:.008, filter:.085 }
   };
   function synth(ctx, kind) {
     const rate = ctx.sampleRate;
@@ -54,7 +54,7 @@
       }
       const pitch = .956 + .088 * Math.random();
       strike(0, 1, pitch);
-      if (kind === 'drop') strike(.042, .21, pitch * 1.08);
+      if (kind === 'drop') strike(.036, .08, pitch * 1.08);
       if (kind === 'hit') strike(.005, .46, pitch * .94);
     }
     return {
