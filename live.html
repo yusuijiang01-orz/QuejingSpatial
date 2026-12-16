@@ -4,18 +4,41 @@
 <script defer src="js/art.js"></script><script defer src="js/sandbox.js"></script><script defer src="js/sound.js"></script><script defer src="js/vision.js?v=2"></script><script defer src="js/live.js"></script></head>
 <body>
 <video autoplay muted playsinline id="cam"></video><canvas id="view" aria-label="可直接抓牌的三维麻将桌"></canvas><canvas id="ui"></canvas>
-<header><a href="./" aria-label="返回主页">‹ 雀境</a><div id="state" role="status">正在摆牌…</div><button id="help" aria-label="操作说明">?</button></header>
-<aside><button id="perspective" aria-label="切换练习视角">座位</button><button id="setup">实景定位</button><button id="deal">洗牌</button><button id="audio" aria-label="音效">音效开</button></aside>
+<header><a href="./" aria-label="返回主页">‹ 雀境</a><div id="state" role="status">正在摆牌…</div><div class="table-tools"><button id="score-badge">积分</button><button id="table-settings" aria-label="牌桌设置">设置</button><button id="help" aria-label="操作说明">?</button></div></header>
+<aside><button id="perspective" aria-label="切换练习视角">座位</button><button id="setup">实景定位</button><button id="deal">洗牌</button><button id="mahjong">龙岩麻将</button><button id="audio" aria-label="音效">音效开</button></aside>
 <footer><p id="tip"></p>
 <button id="lock" hidden>固定在这里</button><nav><div class="choose" role="group" aria-label="抓牌数量"><button id="one" aria-pressed="true">单张</button><button id="four" aria-pressed="false">四张</button></div><button id="flip">翻牌</button><button id="stand">摆到面前</button><button id="out">出牌</button></nav></footer>
+<section id="mahjong-panel" hidden aria-label="龙岩麻将对局">
+  <div class="mahjong-head"><strong>雀境 · 龙岩麻将</strong><button id="mahjong-hide" aria-label="收起">收起</button></div>
+  <div class="mahjong-modes"><button id="mode-half" aria-pressed="true">半自摸</button><button id="mode-full" aria-pressed="false">全自摸</button><button id="mahjong-start" class="primary">开始对局</button></div>
+  <div id="mahjong-score">东家 0　南家 0　西家 0　北家 0</div>
+  <div id="mahjong-message" role="status">选择玩法，开始四人对局。抓住金框牌，看牌后可直接打出或插入手牌。</div>
+  <div class="mahjong-actions">
+    <button id="mahjong-win" hidden class="primary">自摸 / 胡牌</button>
+    <button id="mahjong-pong" hidden>碰</button><button id="mahjong-kong" hidden>杠</button>
+    <button id="mahjong-pass" hidden>过</button><button id="mahjong-next" hidden class="primary">下一局</button>
+    <button id="mahjong-exit">退出对局</button>
+  </div>
+  <div id="mahjong-kong-menu" hidden></div>
+  <small id="mahjong-help">金牌禁止打出 · 不可吃牌、不可点炮胡 · AI 自动摸打</small>
+</section>
+<dialog id="table-menu"><form method="dialog"><button class="close" aria-label="关闭">×</button></form>
+<small>雀境麻将馆</small><h2>牌桌设置</h2><div class="menu-actions">
+<button id="menu-camera">实景定位</button><button id="menu-seat">切换座位视角</button>
+<button id="menu-audio">切换音效</button><button id="menu-rules">玩法与操作</button>
+<button id="menu-exit">退出对局</button></div></dialog>
+<dialog id="score-board"><form method="dialog"><button class="close" aria-label="关闭">×</button></form>
+<small>雀境麻将馆</small><h2>积分记录</h2><div class="score-total"><small>本机累计积分</small><strong id="score-total">0</strong></div>
+<h3>本场积分</h3><p id="score-session"></p><p id="score-detail"></p></dialog>
 <dialog id="start"><form method="dialog"><button class="close" aria-label="关闭">×</button></form>
-<small>雀境　/　实景定位</small><h2>先固定牌桌</h2>
+<small>雀境　/　实景定位 · <span id="room-name">雾蓝水榭</span></small><h2>先固定牌桌</h2>
 <p>横屏坐在桌前，镜头略向下，对准有纹理的桌面。手先移开，确认虚线框位置后再放桌。</p>
 <button class="primary" id="seat">跟踪桌面 · 开启相机</button>
 <div class="pair"><button id="manual">选四角跟踪</button><button id="marker">定位卡跟踪</button></div>
 <p>光滑或纯色桌面请用 <a href="mark.html" target="_blank">定位卡 ↗</a>。移动手机时保留桌面细节或完整卡片在画面内。</p>
 <button id="practice">触屏练习 · 不使用相机</button><p id="error" role="alert"></p></dialog>
 <dialog id="guide"><form method="dialog"><button class="close" aria-label="关闭">×</button></form><small>操作指南</small><h2>松手放下，点按出牌</h2>
+<p>龙岩麻将对局中，按住或捏住金框牌，看清牌面后直接在桌内松手打出，或拉到想插入的位置松手。抓住手牌推向桌心，出现「松手出牌」后放开。沿手牌左右拖动可插入新位置，等其他人出牌时也能理牌。轻点不会出牌。</p>
 <p>选「单张」只拿一张。选「四张」只拿相邻两墩，缺牌时不会改拿一张。捏合抓牌，张开手指放下。也可以直接在屏幕上点选、拖动。</p>
 <p>移到身前，出现「松手摆到面前」后松开，或点「摆到面前」自动排进手牌。普通松手没有抛掷。需要出牌时选一张，再点「出牌」。</p>
 <p>保持捏合，手腕顺时针转约 60° 立牌，逆时针翻牌。点桌面空白处隐藏或恢复工具。点「洗牌」后可点「发牌」。</p>

@@ -1,12 +1,14 @@
+import handBytes from '../models/webxr-hand.glb'
+import {tableHands} from './table-hands.js'
 import {handLayer} from './handLayer.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {machine,TOP} from './machine.js'
-export function sceneFor(canvas){
+export function sceneFor(canvas,theme="lake"){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.018,10)
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})
   renderer.setPixelRatio(Math.min(devicePixelRatio,2))
-  const table=machine(true)
+  const table=machine(true,theme)
   table.root.position.y=-TOP;table.base.visible=false;scene.add(table.root)
   scene.add(new T.HemisphereLight(0xfffaff,0xb2d4ff,1.82))
   const sun=new T.DirectionalLight(0xfff4df,2.08)
@@ -31,36 +33,52 @@ export function sceneFor(canvas){
   const border=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1,1,1)),new T.LineBasicMaterial({color:0xffdf77}))
   const outlines=[border,border.clone(),border.clone(),border.clone()]
   scene.add(...outlines)
+  const halo=document.createElement('canvas')
+  halo.width=128;halo.height=160
+  const ink=halo.getContext('2d')
+  ink.strokeStyle='#ffe797';ink.shadowColor='#ffb526';ink.shadowBlur=10;ink.lineWidth=4
+  ink.beginPath();ink.roundRect(16,15,96,130,7);ink.stroke();ink.stroke()
+  const glow=batch(new T.PlaneGeometry(.044,.055),new T.MeshBasicMaterial({
+    map:new T.CanvasTexture(halo),transparent:true,depthWrite:false,opacity:.86
+  }),14)
+  const drawHands=tableHands(scene,handBytes)
   let last=0
   function draw(game,dt,rise,green){
     table.blue.color.set(green?0x137964:0x2859b4)
+    glow.count=0;print.count=0
     for(const b of game.tiles){
       const i=b.n
-      const pose=game.visual(b,dt)
+      const pose=b.motionPose||game.visual(b,dt)
       obj.position.set(pose.x,pose.y-rise,pose.z)
       obj.rotation.set(pose.face*Math.PI/2,pose.turn*Math.PI/2,0,'YXZ')
       obj.scale.setScalar(1);obj.updateMatrix()
-      for(const [o,d] of [[ivory,.003],[back,-.0072],[print,.01105]]){
+      for(const [o,d] of [[ivory,.003],[back,-.0072]]){
         o.setMatrixAt(i,m.multiplyMatrices(obj.matrix,tmp.makeTranslation(0,0,d)))
       }
-      shift.setXY(i,(b.id-1)%8,5-Math.floor((b.id-1)/8))
-      const high=b.y-b.h
-      obj.position.set(b.x+.002+high*.13,.001,b.z+.001-high*.09)
+      if(b.wild)glow.setMatrixAt(glow.count++,m.multiplyMatrices(obj.matrix,tmp.makeTranslation(0,0,.0114)))
+      if(!b.concealed){
+        const j=print.count++
+        print.setMatrixAt(j,m.multiplyMatrices(obj.matrix,tmp.makeTranslation(0,0,.01105)))
+        shift.setXY(j,(b.id-1)%8,5-Math.floor((b.id-1)/8))
+      }
+      const high=Math.max(0,pose.y-b.h)
+      obj.position.set(pose.x+.002+high*.13,.001,pose.z+.001-high*.09)
       obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(b.w*2.9+high*.15,b.l*2.9+high*.15,1)
       obj.updateMatrix();shadows.setMatrixAt(i,obj.matrix)
     }
-    for(const o of [ivory,back,print,shadows])o.instanceMatrix.needsUpdate=true
+    for(const o of [ivory,back,print,shadows,glow])o.instanceMatrix.needsUpdate=true
     shift.needsUpdate=true
     for(const g of table.slots)g.position.y=TOP-rise
     outlines.forEach((line,i)=>{
       const b=game.selected[i]
-      line.visible=!!b&&b.owner===null&&rise===0
+      line.visible=!!b&&!b.motionPose&&b.owner===null&&rise===0
       if(b){line.position.set(b.x,b.y,b.z);line.scale.set(2*b.w+.001,2*b.h+.001,2*b.l+.001)}
     })
     if(last>0){
       last=Math.max(0,last-dt)
       table.dice.forEach((d,i)=>{d.rotation.set(last*last*23+d.userData.x,i*.7,last*last*18+d.userData.z,'YXZ')})
     }
+    drawHands(game.handTargets||[],dt,game.practice,game.inMatch)
     renderer.render(scene,camera)
   }
   function roll(){
