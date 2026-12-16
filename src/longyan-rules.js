@@ -383,6 +383,7 @@ export class LongyanGame {
     while (pending.length) {
       const flower = pending.shift();
       player.flowers.push(flower);
+      this.events.push({ type: 'flower', player: player.seat, tile: flower, count: player.flowers.length, source: 'initial' });
       const replacement = this.wall.pop();
       if (replacement == null) break;
       if (isFlower(replacement)) pending.push(replacement);
@@ -397,8 +398,10 @@ export class LongyanGame {
     while (this.goldIndicators.length < required && this.wall.length && attempts++ < 144) {
       const tile = this.wall.pop();
       if (isFlower(tile)) {
-        this.players[this.dealer].flowers.push(tile);
-        this.players[this.dealer].flowerKongs = Math.floor(this.players[this.dealer].flowers.length / 4);
+        const dealer = this.players[this.dealer];
+        dealer.flowers.push(tile);
+        dealer.flowerKongs = Math.floor(dealer.flowers.length / 4);
+        this.events.push({ type: 'flower', player: this.dealer, tile, count: dealer.flowers.length, source: 'gold-indicator' });
         continue;
       }
       if (this.mode === 'full' && this.goldIndicators.includes(tile)) {
