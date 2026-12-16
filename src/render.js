@@ -9,11 +9,18 @@ export function sceneFor(canvas,theme="lake"){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.018,10)
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})
   renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+  renderer.outputColorSpace=T.SRGBColorSpace
+  renderer.toneMapping=T.ACESFilmicToneMapping
+  renderer.toneMappingExposure=1.08
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   const table=machine(true,theme)
   table.root.position.y=-TOP;table.base.visible=false;scene.add(table.root)
-  scene.add(new T.HemisphereLight(0xfffaff,0xb2d4ff,1.82))
-  const sun=new T.DirectionalLight(0xfff4df,2.08)
+  scene.add(new T.HemisphereLight(0xfffaff,0xb2d4ff,1.55))
+  const fill=new T.DirectionalLight(0xdceaff,.48)
+  fill.position.set(.55,.62,-.42);scene.add(fill)
+  const rim=new T.DirectionalLight(0xffe6c7,.28)
+  rim.position.set(.15,.48,.72);scene.add(rim)
+  const sun=new T.DirectionalLight(0xfff4df,2.05)
   sun.position.set(-.4,1,.32);sun.castShadow=true
   sun.shadow.mapSize.set(1024,1024)
   sun.shadow.camera.left=-.82;sun.shadow.camera.right=.82
@@ -26,19 +33,48 @@ export function sceneFor(canvas,theme="lake"){
     const o=new T.InstancedMesh(geo,mat,n)
     o.frustumCulled=false;scene.add(o);return o
   }
-  const ivory=batch(new RoundedBoxGeometry(.033,.045,.016,1,.0024),table.porcelain)
-  const back=batch(new RoundedBoxGeometry(.03296,.04496,.0076,1,.0017),table.blue)
+  const grainData=new Uint8Array(128*128*4)
+  let grainSeed=0x51f15e
+  for(let i=0;i<grainData.length;i+=4){
+    grainSeed=(Math.imul(grainSeed,1664525)+1013904223)>>>0
+    const v=128+Math.round(((grainSeed>>>24)-128)*.12)
+    grainData[i]=grainData[i+1]=grainData[i+2]=v;grainData[i+3]=255
+  }
+  const tileGrain=new T.DataTexture(grainData,128,128,T.RGBAFormat)
+  tileGrain.wrapS=tileGrain.wrapT=T.RepeatWrapping
+  tileGrain.magFilter=T.LinearFilter;tileGrain.minFilter=T.LinearMipmapLinearFilter
+  tileGrain.generateMipmaps=true;tileGrain.colorSpace=T.NoColorSpace;tileGrain.needsUpdate=true
+  const ivoryMaterial=new T.MeshPhysicalMaterial({
+    color:table.porcelain.color.clone(),roughness:.24,metalness:0,
+    clearcoat:.34,clearcoatRoughness:.22,sheen:.07,sheenRoughness:.74,
+    bumpMap:tileGrain,bumpScale:.000045
+  })
+  const backMaterial=new T.MeshPhysicalMaterial({
+    color:table.blue.color.clone(),roughness:.27,metalness:0,
+    clearcoat:.28,clearcoatRoughness:.24,bumpMap:tileGrain,bumpScale:.000035
+  })
+  const faceMaterial=table.face.clone()
+  faceMaterial.roughness=.32;faceMaterial.clearcoat=.2;faceMaterial.clearcoatRoughness=.25
+  faceMaterial.bumpMap=tileGrain;faceMaterial.bumpScale:.000018
+  const ivory=batch(new RoundedBoxGeometry(.033,.045,.016,1,.0024),ivoryMaterial)
+  const back=batch(new RoundedBoxGeometry(.03296,.04496,.0076,1,.0017),backMaterial)
   ivory.castShadow=true;back.castShadow=true;ivory.receiveShadow=true;back.receiveShadow=true
   const faces=new T.PlaneGeometry(.029,.0405)
   const shift=new T.InstancedBufferAttribute(new Float32Array(288),2)
   faces.setAttribute('shift',shift)
-  table.face.onBeforeCompile=s=>{
+  faceMaterial.onBeforeCompile=s=>{
     s.vertexShader='attribute vec2 shift;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvMapUv=(vMapUv+shift)/vec2(8.,6.);')
   }
-  const print=batch(faces,table.face);print.castShadow=false;print.receiveShadow=false
+  const print=batch(faces,faceMaterial);print.castShadow=false;print.receiveShadow=false
   const shade=document.createElement('canvas');shade.width=shade.height=64
-  const ctx=shade.getContext('2d');ctx.filter='blur(5px)';ctx.fillRect(9,9,46,46)
-  const shadows=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,opacity:.31,depthWrite:false}))
+  const ctx=shade.getContext('2d'),soft=ctx.createRadialGradient(32,32,3,32,32,31)
+  soft.addColorStop(0,'rgba(5,8,14,.42)')
+  soft.addColorStop(.48,'rgba(5,8,14,.19)')
+  soft.addColorStop(1,'rgba(5,8,14,0)')
+  ctx.fillStyle=soft;ctx.fillRect(0,0,64,64)
+  const shadows=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
+    map:new T.CanvasTexture(shade),transparent:true,opacity:.58,depthWrite:false,toneMapped:false
+  }))
   shadows.renderOrder=1
   const obj=new T.Object3D(),m=new T.Matrix4(),tmp=new T.Matrix4(),shadowProbe={}
   const border=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1,1,1)),new T.LineBasicMaterial({color:0xffdf77}))
@@ -56,6 +92,7 @@ export function sceneFor(canvas,theme="lake"){
   let last=0
   function draw(game,dt,rise,green){
     table.blue.color.set(green?0x137964:0x2859b4)
+    backMaterial.color.set(green?0x137964:0x2859b4)
     glow.count=0;print.count=0
     for(const b of game.tiles){
       const i=b.n
