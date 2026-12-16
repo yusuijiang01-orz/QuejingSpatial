@@ -126,7 +126,7 @@ export function resolveContact(a,b,hit,restitution=.14,friction=.3){
 
   // Split positional correction prevents persistent overlap without adding
   // artificial kinetic energy. Held tiles behave as immovable colliders.
-  const correction=Math.max(0,hit.depth-.0002)*.76/(invA+invB)
+  const correction=Math.max(0,hit.depth-.00002)*.88/(invA+invB)
   a.x+=hit.nx*correction*invA;a.z+=hit.nz*correction*invA
   if(invB){b.x-=hit.nx*correction*invB;b.z-=hit.nz*correction*invB}
   return {impulse,closingSpeed:Math.max(0,-vn)}
