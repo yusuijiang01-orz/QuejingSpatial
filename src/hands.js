@@ -34,7 +34,7 @@ export class Hands extends Table {
   update(t,h,now){
     const {p,r,span}=h,k=t.key
     t.vx=p[0].x-t.p[0].x;t.vy=p[0].y-t.p[0].y
-    t.sample=h;t.time=now;t.span=span;t.p=p
+    t.sample=h;t.time=now;t.span=span;t.p=p;t.depths=h.depths||h.estimated
     const aim=rayMid(r[4],r[8]),ratio=gap(p[4],p[8])/span
     t.cursor=midpoint(p[4],p[8]);t.aim=aim
     t.close=ratio<.42?t.close+1:0;t.open=ratio>.58?t.open+1:0
