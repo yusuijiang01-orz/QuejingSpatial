@@ -68,11 +68,12 @@ function batch(g){
     const o=mesh(g,geo,m);o.name=m.name;
   }
 }
-function fabric(c,w,h){
+function fabric(c,w,h,scene="lake"){
   let seed=11;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   let data=c.createImageData(w,h);
   for(let i=0;i<data.data.length;i+=4){
-    let v=(rand()+rand()-1)*31;data.data.set([44+v,95+v,147+v,255],i);
+    let v=(rand()+rand()-1)*31;const rgb=({lake:[44,95,147],bamboo:[35,99,78],amber:[111,57,61]})[scene]||[44,95,147];
+    data.data.set([rgb[0]+v,rgb[1]+v,rgb[2]+v,255],i);
   }
   c.putImageData(data,0,0);
   c.translate(w/2,h/2);c.scale(w,h);
@@ -121,7 +122,7 @@ function makeDie(parent,name,x,z,ink,red,ivory){
   });
   batch(g);return g;
 }
-export function machine(live=false){
+export function machine(live=false,scene="lake"){
   const root=new T.Group();root.name='Quejing';
   const base=group(root,'Legs'),body=group(root,'Body'),panel=group(root,'Console',0,TOP,0);
   const rim=surface('Graphite',0x21242a,.32,.15),black=surface('Rubber',0x0d131c,.67),
@@ -129,8 +130,9 @@ export function machine(live=false){
     brass=surface('Brass',0xd9ad6d,.29,.5),gold=surface('Bronze',0x997246,.41,.3),
     graphite=surface('Recess',0x0d2341),blue=surface('BlueBack',0x2b60bc,.24),
     porcelain=surface('Porcelain',0xfffbeb,.3),ink=surface('Indigo',0x14213b),
-    red=surface('Vermilion',0xce3428,.26),felt=surface('Wool',0xffffff,.98,0,paint(1024,1024,fabric)),
+    red=surface('Vermilion',0xce3428,.26),felt=surface('Wool',0xffffff,.98,0,paint(1024,1024,(c,w,h)=>fabric(c,w,h,scene))),
     face=makeFaces(),lens=surface('Lens',0xb3e6ff,.12,.05);
+  felt.bumpMap=felt.map;felt.bumpScale=.00012;felt.roughness=.97;
   lens.transparent=true;lens.opacity=.19;lens.depthWrite=false;
   // Four actual apertures through the playing surface, with recessed sidewalls.
   const deck=new T.Shape();

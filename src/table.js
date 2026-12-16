@@ -16,9 +16,18 @@ const limit=b=>{
   b.x=clamp(b.x,b.w-edge,edge-b.w)
   b.z=clamp(b.z,b.l-edge,edge-b.l)
 }
-function floor(b){
+export function floorHeight(b){
   const r=Math.hypot(Math.max(0,Math.abs(b.x)-b.w),Math.max(0,Math.abs(b.z)-b.l))
   return r<.039?.028:r<.08?.006:.0008
+}
+export function supportHeight(b,tiles,maxGap=Infinity){
+  let height=floorHeight(b)
+  for(const c of tiles){
+    if(c===b||b.n!=null&&c.n===b.n||c.owner!==null||c.y>=b.y||!over(b,c))continue
+    const top=c.y+c.h,gap=b.y-b.h-top
+    if(gap>=-.04&&gap<=maxGap)height=Math.max(height,top)
+  }
+  return height
 }
 function rayBox(b,r,pad){
   let lo=0,hi=8
@@ -44,7 +53,7 @@ export class Table {
       const x=(j-8.5)*.034-.067,z=.272
       const b={id:ids.pop(),n:this.tiles.length,turn:s,face:1,
         x:[x,z,-x,-z][s],z:[z,-x,-z,x][s],y:.0118+k*.022,
-        vx:0,vy:0,vz:0,owner:null}
+        vx:0,vy:0,vz:0,yaw:0,omega:0,owner:null}
       size(b);this.tiles.push(b)
     }
   }
@@ -103,7 +112,7 @@ export class Table {
     const x=group.reduce((s,b)=>s+b.x,0)/group.length,z=group.reduce((s,b)=>s+b.z,0)/group.length
     const plane=b.y,p=at(r,plane)
     if(!p)return false
-    for(const a of group){a.transition=null;a.owner=key;a.vx=a.vy=a.vz=0}
+    for(const a of group){a.transition=null;a.owner=key;a.vx=a.vy=a.vz=0;a.omega=0}
     const g={order:++this.serial,group,x,z,initial:at(r,.0233),dx:x-p.x,dz:z-p.z,plane,vx:0,vz:0,tx:x,tz:z,height:.061}
     this.grips.set(key,g);this.selected=group;this.count++;this.sound='grab'
     this.note=group.length===4?'已抓四张':'已抓一张'
@@ -215,7 +224,7 @@ export class Table {
     this.carry(g,.016,true)
     if(!held||what==='out'||dock){
       if(held)this.grips.delete(a[0].owner)
-      for(const b of a){b.owner=null;b.vx=b.vy=b.vz=0}
+      for(const b of a){b.owner=null;b.vx=b.vy=b.vz=0;b.omega=0}
     }
     if(what==='out')this.selected=[]
     this.note={stand:'已立牌',flip:'已翻牌',out:'已出牌'}[what]
@@ -247,20 +256,30 @@ export class Table {
       g.tx=g.x+dx;g.tz=g.z+dz
     }
     this.carry(g,.01,true)
-    for(const b of g.group){b.owner=null;b.vx=b.vz=b.vy=0}
+    for(const b of g.group){b.owner=null;b.vx=b.vz=b.vy=0;b.omega=0}
     this.grips.delete(key);this.idle=false
   }
-  // Projected contact impulses from a wrist/palm and two fingertips, capped for tracker jitter.
-  push(p,q,r){
+  // A moving fingertip or palm transfers momentum instead of teleporting tiles.
+  push(p,q,r,filter=null){
     if(!q||!p||p.y<-.015||p.y>.1)return
     const dx=p.x-q.x,dz=p.z-q.z,v=Math.hypot(dx,dz)
-    if(v<.002||v>.068)return
+    if(v<.0015||v>.085)return
+    const speed=Math.min(.48,v*13)
+    let touched=false
     for(const b of this.tiles){
-      if(b.owner!==null||Math.abs(b.y-p.y)>b.h+r)continue
+      if(b.owner!==null||b.static||filter&&!filter(b)||Math.abs(b.y-p.y)>b.h+r)continue
       const x=b.x-p.x,z=b.z-p.z
       if(Math.hypot(Math.max(0,Math.abs(x)-b.w),Math.max(0,Math.abs(z)-b.l))>r||x*dx+z*dz<0)continue
-      b.vx=clamp(dx*10,-.32,.32);b.vz=clamp(dz*10,-.32,.32);this.idle=false
+      const influence=clamp(1-Math.hypot(x,z)/(r+Math.max(b.w,b.l)),.12,1)
+      const impulseX=dx/v*speed*influence,impulseZ=dz/v*speed*influence
+      b.vx=clamp(b.vx+impulseX,-.62,.62)
+      b.vz=clamp(b.vz+impulseZ,-.62,.62)
+      // An off-centre fingertip sweep gives the tile a small, damped spin.
+      const leverX=p.x-b.x,leverZ=p.z-b.z
+      b.omega=clamp((b.omega||0)+(leverZ*impulseX-leverX*impulseZ)*1600,-8,8)
+      touched=true
     }
+    if(touched)this.idle=false
   }
   visual(b,dt){
     const a=b.transition
@@ -276,21 +295,44 @@ export class Table {
     const count=Math.max(1,Math.ceil(Math.min(.07,seconds)*100)),dt=Math.max(.0001,Math.min(.07,seconds)/count)
     for(let s=0;s<count;s++){
       for(const g of this.grips.values())this.carry(g,dt)
-      let moving=false
       const sorted=this.tiles.slice().sort((a,b)=>a.y-b.y)
       for(const b of sorted){
-        if(b.owner!==null)continue
+        if(b.owner!==null||b.static)continue
+        b.yaw??=0;b.omega??=0
         const lastY=b.y
         b.x+=b.vx*dt;b.z+=b.vz*dt;limit(b)
-        let support=floor(b)
+        let support=floorHeight(b)
         for(const c of sorted){
           if(c===b||!over(b,c))continue
           if(c.y+c.h<=lastY-b.h+.001){
             support=Math.max(support,c.y+c.h)
           }else if(contact(b,c)){
-            const dx=b.x-c.x,dz=b.z-c.z,sx=b.w+c.w-Math.abs(dx),sz=b.l+c.l-Math.abs(dz)
-            if(sx<sz){b.x+=Math.sign(dx||1)*sx;b.vx*=-.13}
-            else {b.z+=Math.sign(dz||1)*sz;b.vz*=-.13}
+            const dx=b.x-c.x,dz=b.z-c.z
+            const sx=b.w+c.w-Math.abs(dx),sz=b.l+c.l-Math.abs(dz)
+            const fixed=c.owner!==null||c.static
+            if(sx<sz){
+              const nx=Math.sign(dx||1)
+              b.x+=nx*sx
+              const relative=(b.vx-c.vx)*nx
+              if(relative<0){
+                const impulse=-(1+.16)*relative/(fixed?1:2)
+                b.vx+=impulse*nx
+                if(!fixed)c.vx-=impulse*nx
+                const friction=clamp(-(b.vz-c.vz)*.08,-Math.abs(impulse)*.22,Math.abs(impulse)*.22)
+                b.vz+=friction;if(!fixed)c.vz-=friction
+              }else b.vx*=-.13
+            }else{
+              const nz=Math.sign(dz||1)
+              b.z+=nz*sz
+              const relative=(b.vz-c.vz)*nz
+              if(relative<0){
+                const impulse=-(1+.16)*relative/(fixed?1:2)
+                b.vz+=impulse*nz
+                if(!fixed)c.vz-=impulse*nz
+                const friction=clamp(-(b.vx-c.vx)*.08,-Math.abs(impulse)*.22,Math.abs(impulse)*.22)
+                b.vx+=friction;if(!fixed)c.vx-=friction
+              }else b.vz*=-.13
+            }
             limit(b);this.sound='hit'
           }
         }
@@ -301,9 +343,15 @@ export class Table {
           const damp=Math.exp(-dt*16)
           b.vx*=damp;b.vz*=damp
           if(Math.hypot(b.vx,b.vz)<.007)b.vx=b.vz=0
-        }
-        if(Math.abs(lastY-b.y)>.000001||b.vx||b.vz||b.vy)moving=true
+          b.omega*=Math.exp(-dt*12)
+        }else b.omega*=Math.exp(-dt*1.6)
+        b.yaw+=b.omega*dt
+        if(b.yaw>Math.PI)b.yaw-=Math.PI*2
+        else if(b.yaw< -Math.PI)b.yaw+=Math.PI*2
+        if(Math.abs(b.omega)<.015)b.omega=0
       }
+      const moving=sorted.some(b=>b.owner===null&&!b.static&&
+        (Math.abs(b.vx)+Math.abs(b.vy)+Math.abs(b.vz)>.001||Math.abs(b.omega)>.015))
       this.idle=!moving&&!this.grips.size
     }
   }

@@ -1,11 +1,11 @@
 (function () {
   'use strict';
   const Q = window.Q = window.Q || {};
-  // 短促的接触噪声叠加树脂牌身的非谐振动，落桌时增加桌板低频和一次轻微回弹。
+  // 绒布吸收高频，保留桌板低频和短促的陶瓷余音。
   const profiles = {
     grab: { modes: [[530,.11,.021],[1210,.15,.012],[2400,.07,.009]], noise:.24, decay:.022, filter:.21 },
     hit:  { modes: [[960,.21,.022],[2090,.29,.017],[3620,.22,.012],[5100,.09,.008]], noise:.44, decay:.005, filter:.83 },
-    drop: { modes: [[146,.34,.036],[324,.16,.023],[924,.18,.013],[1970,.13,.009]], noise:.45, decay:.009, filter:.45 }
+    drop: { modes: [[123,.38,.032],[239,.23,.021],[467,.11,.014],[1560,.035,.006]], noise:.32, decay:.008, filter:.085 }
   };
   function synth(ctx, kind) {
     const rate = ctx.sampleRate;
@@ -26,9 +26,33 @@
   }
   Q.createSound = function () {
     const Audio = window.AudioContext || window.webkitAudioContext;
-    let ctx, master, enabled = true;
-    const buffers = {};
+    let ctx, master, enabled = true, voiceEnabled = true, voiceReady = false, speaking = false;
+    const buffers = {}, voiceQueue = [];
+    const synthesis = window.speechSynthesis;
+    function pumpVoice() {
+      if (!voiceEnabled || !voiceReady || speaking || !synthesis || !voiceQueue.length) return;
+      const Utterance = window.SpeechSynthesisUtterance;
+      if (!Utterance) return;
+      const text = voiceQueue.shift();
+      const utterance = new Utterance(text);
+      utterance.lang = 'zh-CN'; utterance.rate = .94; utterance.pitch = 1; utterance.volume = .96;
+      const voices = synthesis.getVoices?.() || [];
+      const voice = voices.find(v => /^zh[-_]CN/i.test(v.lang)) || voices.find(v => /^zh/i.test(v.lang));
+      if (voice) utterance.voice = voice;
+      speaking = true;
+      utterance.onend = utterance.onerror = () => { speaking = false; setTimeout(pumpVoice, 80); };
+      try { synthesis.speak(utterance); } catch { speaking = false; }
+    }
+    function speak(text) {
+      if (!voiceEnabled || !text || !synthesis) return;
+      voiceQueue.push(String(text));
+      if (voiceQueue.length > 8) voiceQueue.splice(0, voiceQueue.length - 8);
+      pumpVoice();
+    }
     function unlock() {
+      voiceReady = true;
+      try { synthesis?.resume(); } catch {}
+      pumpVoice();
       if (!Audio || !enabled) return;
       try {
         if (!ctx) {
@@ -54,11 +78,17 @@
       }
       const pitch = .956 + .088 * Math.random();
       strike(0, 1, pitch);
-      if (kind === 'drop') strike(.042, .21, pitch * 1.08);
+      if (kind === 'drop') strike(.036, .08, pitch * 1.08);
       if (kind === 'hit') strike(.005, .46, pitch * .94);
     }
     return {
-      unlock, play,
+      unlock, play, speak,
+      toggleVoice() {
+        voiceEnabled = !voiceEnabled;
+        if (!voiceEnabled) { voiceQueue.length = 0; try { synthesis?.cancel(); } catch {} speaking = false; }
+        else { voiceReady = true; try { synthesis?.resume(); } catch {} pumpVoice(); }
+        return voiceEnabled;
+      },
       toggle() {
         enabled = !enabled;
         unlock();

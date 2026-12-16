@@ -3,7 +3,7 @@
 const clamp=v=>Math.max(0,Math.min(1,v))
 function median(a){return a.sort((x,y)=>x-y)[Math.floor(a.length/2)]}
 function profile(rgb,w,h,p,span){
-  const reds=[],blues=[],ys=[]
+  const reds=[],blues=[],ys=[],rs=[],gs=[],bs=[]
   const radius=Math.max(1,Math.round(span*.038))
   const palm={x:(p[0].x+p[9].x)*.5,y:(p[0].y+p[9].y)*.5}
   for(const q of [palm,...[1,2,3,5,6,7,9,10,13,14,17,18].map(i=>p[i])]){
@@ -13,11 +13,11 @@ function profile(rgb,w,h,p,span){
         const k=(y*w+x)*4,r=rgb[k],g=rgb[k+1],b=rgb[k+2],lum=(r+g+b)/3
         if(lum<16||lum>249)continue
         const gain=180/(lum+65)
-        reds.push((r-g)*gain);blues.push((r-b)*gain);ys.push(lum)
+        reds.push((r-g)*gain);blues.push((r-b)*gain);ys.push(lum);rs.push(r);gs.push(g);bs.push(b)
       }
   }
   if(reds.length<8)return null
-  return {red:median(reds),blue:median(blues),lum:median(ys)}
+  return {red:median(reds),blue:median(blues),lum:median(ys),r:median(rs),g:median(gs),b:median(bs)}
 }
 export function makeMatte(rgb,w,h,p,span,bg,output,space){
   const model=profile(rgb,w,h,p,span)
@@ -90,7 +90,7 @@ export function makeMatte(rgb,w,h,p,span,bg,output,space){
     output[k]=rgb[k];output[k+1]=rgb[k+1];output[k+2]=rgb[k+2]
     output[k+3]=255*clamp((score[j]-48)/100)*(.15+n*.2125)
   }
-  return true
+  return model
 }
 export function buffers(n){
   return {prior:new Float32Array(n),score:new Uint8Array(n),queue:new Int32Array(n),seen:new Uint8Array(n)}
