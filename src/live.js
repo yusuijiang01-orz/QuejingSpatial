@@ -6,6 +6,7 @@ import {Hands} from './hands.js'
 import {at} from './table.js'
 import {estimate,focal} from './pose.js'
 import {sceneFor} from './render.js'
+import {LongyanMatch} from './longyan-match.js'
 const $=id=>document.getElementById(id)
 const video=$('cam'),canvas=$('view'),ctx=$('ui').getContext('2d'),start=$('start')
 const game=new Hands(),sound=Q.createSound(),detector=new AR.Detector()
@@ -13,6 +14,7 @@ const downsample=document.createElement('canvas'),scan=downsample.getContext('2d
 const touch=new Map()
 game.sit()
 let seat,showingHand=true,controls=true
+let match=null,matchMode=false,matchTimer=null,matchTiles=new Map(),matchModeChoice='half'
 let anchor=null,lastFrame=-1,failed=false
 let rig,mode='practice',vision,loading,status='',points=[],ready=false,prev=0,lastMark=-1,lastScan=-1,seen=0
 let now=0,w,h,view,green=false,began=-2,nextTip=0,tip='',pending=false,wasReady=false,trackingLostAt=0
@@ -42,6 +44,7 @@ function size(){
     const s=(mode==='marker'?720:640)/Math.max(video.videoWidth,video.videoHeight)
     downsample.width=Math.round(video.videoWidth*s);downsample.height=Math.round(video.videoHeight*s)
   }
+  if(matchMode&&match)syncMatchToTable()
 }
 function applyView(){
   const pose=seat.camera(mode==='practice'?0:focal(view.width,view.height))
@@ -154,15 +157,159 @@ function depthFit(p,world,f){
 function observe(){
   const values=vision.sample(video,view,now*1000)
   if(!values)return
-  game.observe(values.map(v=>{
+  if(!matchMode)game.observe(values.map(v=>{
     const p=v.points.map(pt=>({...view.point(pt),z:pt.z*view.width}))
     return {p,r:p.map(pt=>ray(pt.x,pt.y)),side:v.side,estimated:depthFit(p,v.world,rig.camera.userData.f)}
   }),now)
+  else game.tracks=[]
   if(showingHand)rig.hand.capture(video,view,w,h,game.tracks,now,false)
 }
 function closeCamera(){
   video.srcObject?.getTracks().forEach(t=>t.stop())
   video.srcObject=null;video.style.visibility='hidden';view=null
+}
+function phaseLabel(){
+  if(!match)return ''
+  const g=match.game
+  if(g.phase==='opening-claim')return '开局判定'
+  if(g.phase==='draw')return g.turn===match.humanSeat?'等待摸牌':'AI 摸牌'
+  if(g.phase==='discard')return g.turn===match.humanSeat?'你的回合':'AI 出牌'
+  if(g.phase==='claim')return '碰杠判定'
+  if(g.phase==='rob-kong')return '抢杠判定'
+  if(g.phase==='finished')return g.winner==null?'流局':'本局结束'
+  return g.phase
+}
+function setMatchTile(b,tile,x,z,y,turn=0,pose=0,meta=null){
+  b.id=tile;b.x=x;b.z=z;b.y=y;b.turn=turn;b.face=pose
+  b.h=pose===0?.0225:.011
+  b.w=turn%2?(pose===0?.011:.0225):.0165
+  b.l=turn%2?.0165:(pose===0?.011:.0225)
+  b.vx=b.vy=b.vz=0;b.owner=null;b.transition=null
+  if(meta)matchTiles.set(b.n,meta)
+}
+function syncMatchToTable(){
+  if(!match?.game)return
+  const g=match.game, pool=game.tiles.slice().sort((a,b)=>a.n-b.n)
+  matchTiles.clear();let cursor=0
+  const put=(tile,x,z,y,turn=0,pose=0,meta=null)=>{
+    const b=pool[cursor++]
+    if(b)setMatchTile(b,tile,x,z,y,turn,pose,meta)
+    return b
+  }
+  const positions=[
+    (i,n)=>({x:(i-(n-1)/2)*.034+(n===14&&i===n-1?.012:0),z:.354,y:.0233,turn:0,pose:0}),
+    (i,n)=>({x:.354,z:-(i-(n-1)/2)*.034,y:.0118,turn:1,pose:1}),
+    (i,n)=>({x:-(i-(n-1)/2)*.034,z:-.354,y:.0118,turn:2,pose:1}),
+    (i,n)=>({x:-.354,z:(i-(n-1)/2)*.034,y:.0118,turn:3,pose:1})
+  ]
+  for(const player of g.players){
+    const pos=positions[player.seat]
+    player.hand.forEach((tile,i)=>{const p=pos(i,player.hand.length);put(tile,p.x,p.z,p.y,p.turn,p.pose,{zone:'hand',seat:player.seat,tile})})
+  }
+  for(const player of g.players){
+    const seat=player.seat, turn=seat
+    player.discards.forEach((tile,i)=>{
+      const row=Math.floor(i/6),col=i%6;let x,z
+      if(seat===0){x=(col-2.5)*.034;z=.115+row*.034}
+      else if(seat===2){x=(2.5-col)*.034;z=-.115-row*.034}
+      else if(seat===1){x=.115+row*.034;z=(2.5-col)*.034}
+      else{x=-.115-row*.034;z=(col-2.5)*.034}
+      put(tile,x,z,.0233,turn,0,{zone:'discard',seat,tile})
+    })
+  }
+  for(const player of g.players){
+    player.melds.forEach((meld,meldIndex)=>{
+      const count=meld.type==='pong'?3:4
+      for(let i=0;i<count;i++){
+        let x,z,turn=player.seat
+        if(player.seat===0){x=-.25+meldIndex*.105+i*.024;z=.265}
+        else if(player.seat===2){x=.25-meldIndex*.105-i*.024;z=-.265}
+        else if(player.seat===1){x=.265;z=.25-meldIndex*.105-i*.024}
+        else{x=-.265;z=-.25+meldIndex*.105+i*.024}
+        put(meld.tile,x,z,.0233,turn,0,{zone:'meld',seat:player.seat,tile:meld.tile})
+      }
+    })
+  }
+  for(const player of g.players){
+    player.flowers.forEach((tile,i)=>{
+      let x,z
+      if(player.seat===0){x=.31-i*.024;z=.31}
+      else if(player.seat===2){x=-.31+i*.024;z=-.31}
+      else if(player.seat===1){x=.31;z=-.31+i*.024}
+      else{x=-.31;z=.31-i*.024}
+      put(tile,x,z,.0233,player.seat,0,{zone:'flower',seat:player.seat,tile})
+    })
+  }
+  const goldTiles=[]
+  g.goldIndicators.forEach((tile,i)=>{const b=put(tile,(i-(g.goldIndicators.length-1)/2)*.036,0,.047,0,0,{zone:'gold',tile});if(b)goldTiles.push(b)})
+  if(g.pendingKong)put(g.pendingKong.tile,.055,0,.0233,0,0,{zone:'pending-kong',tile:g.pendingKong.tile})
+  const wall=g.wall,perSide=Math.ceil(wall.length/4),slots=Math.ceil(perSide/2)
+  wall.forEach((tile,i)=>{
+    const side=Math.min(3,Math.floor(i/Math.max(1,perSide)))
+    const local=i-side*perSide,slot=Math.floor(local/2),layer=local%2
+    const offset=(slot-(slots-1)/2)*.034;let x,z,turn
+    if(side===0){x=offset;z=-.272;turn=2}
+    else if(side===1){x=.272;z=-offset;turn=1}
+    else if(side===2){x=-offset;z=.272;turn=0}
+    else{x=-.272;z=offset;turn=3}
+    put(tile,x,z,.0118+layer*.022,turn,1,{zone:'wall',tile})
+  })
+  game.grips.clear();game.tracks=[];game.selected=goldTiles
+  game.four=false;game.note='';game.sound='';game.idle=true
+  if(cursor!==144)console.warn('龙岩麻将牌面映射数量异常',cursor,'/ 144')
+}
+function refreshMatchUI(){
+  if(!match)return
+  const s=match.snapshot(),names=['东','南','西','北']
+  $('mahjong-score').textContent=s.totalScores.map((score,i)=>names[i]+(i===s.dealer?'庄':'家')+' '+score).join('　')+'　牌墙 '+s.wallCount
+  let message=s.message||''
+  if(s.phase==='discard'&&s.turn===s.humanSeat)message+=' · 点击面前的牌打出'
+  else if(s.phase==='draw'&&s.turn===s.humanSeat)message+=' · 请摸牌'
+  else if(s.phase==='finished')message+=(s.winner==null?' · 流局':' · '+names[s.winner]+'家获胜 '+(s.winSettlement?.multiplier??'')+'倍')
+  $('mahjong-message').textContent=message
+  $('mahjong-start').hidden=!!matchMode
+  $('mode-half').hidden=!!matchMode;$('mode-full').hidden=!!matchMode
+  $('mahjong-draw').hidden=!(s.phase==='draw'&&s.turn===s.humanSeat)
+  $('mahjong-win').hidden=!(s.humanWin||['opening-claim','rob-kong'].includes(s.pendingPrompt))
+  $('mahjong-win').textContent=s.pendingPrompt==='opening-claim'?'抢金 / 胡牌':s.pendingPrompt==='rob-kong'?'抢杠胡':'自摸'
+  $('mahjong-pong').hidden=!(s.pendingPrompt==='claim'&&s.humanClaim?.pong)
+  $('mahjong-kong').hidden=!(s.pendingPrompt==='claim'&&s.humanClaim?.kong)&&!s.humanKongs.length
+  $('mahjong-pass').hidden=!['opening-claim','claim','rob-kong'].includes(s.pendingPrompt)
+  $('mahjong-next').hidden=s.phase!=='finished'
+  const menu=$('mahjong-kong-menu');menu.replaceChildren();menu.hidden=true
+  $('mahjong-help').textContent=match.mode==='half'?'半自摸：可碰、可杠、可抢杠胡；不可吃牌、不可点炮胡。':'全自摸：不能碰杠别人打出的牌，只能暗杠和自摸；两张不同金，白板按两金计。'
+}
+function scheduleMatchAI(delay=360){
+  if(matchTimer)clearTimeout(matchTimer)
+  if(!matchMode||!match||match.game.phase==='finished'||match.pendingPrompt)return
+  if(['draw','discard'].includes(match.game.phase)&&match.game.turn===match.humanSeat)return
+  matchTimer=setTimeout(()=>{
+    if(!matchMode||!match)return
+    const action=match.stepAI()
+    syncMatchToTable();refreshMatchUI()
+    if(action!=='human-input'&&match.game.phase!=='finished'&&!match.pendingPrompt)scheduleMatchAI(action==='ai-draw'?520:360)
+  },delay)
+}
+function startLongyanMatch(){
+  if(matchTimer)clearTimeout(matchTimer)
+  matchMode=true;match=new LongyanMatch({mode:matchModeChoice,humanSeat:0});match.start()
+  stop();began=now;document.body.classList.add('mahjong-playing')
+  syncMatchToTable();refreshMatchUI();scheduleMatchAI(420)
+}
+function exitLongyanMatch(){
+  if(matchTimer)clearTimeout(matchTimer)
+  matchTimer=null;match=null;matchMode=false;matchTiles.clear()
+  document.body.classList.remove('mahjong-playing');$('mahjong-panel').hidden=true
+  game.sit();game.idle=false;$('deal').textContent='洗牌';began=now;gripUI()
+}
+function handleMatchTap(r){
+  const picked=game.pick(r,0)
+  if(!picked)return
+  const meta=matchTiles.get(picked.n)
+  if(meta?.zone==='hand'&&meta.seat===match.humanSeat){
+    if(match.humanDiscard(meta.tile)){syncMatchToTable();refreshMatchUI();scheduleMatchAI(420)}
+    else $('mahjong-message').textContent=match.game.isWild(meta.tile)?'金牌或白板不能直接打出。':'现在不能打出这张牌。'
+  }
 }
 async function enter(which){
   if(pending)return
@@ -189,6 +336,16 @@ function dot(p,color,r){
 function hint(){
   document.body.classList.toggle('calibrating',!ready&&mode==='manual')
   const paused=start.open||$('guide').open
+  if(matchMode&&match){
+    document.body.classList.add('mahjong-playing')
+    const g=match.game
+    $('lock').hidden=true;$('out').disabled=true;$('one').disabled=true;$('four').disabled=true
+    $('tip').textContent=g.phase==='discard'&&g.turn===match.humanSeat?'点击面前的麻将牌打出':g.phase==='draw'&&g.turn===match.humanSeat?'点击「摸牌」':match.message||phaseLabel()
+    $('state').textContent='龙岩麻将 · '+phaseLabel()+' · 牌墙 '+g.wall.length
+    document.body.classList.toggle('playing',ready&&!paused)
+    return
+  }
+  document.body.classList.remove('mahjong-playing')
   const label=mode==='practice'?'触屏练习':mode==='marker'?'定位卡':'桌面跟踪'
   $('lock').hidden=ready||mode==='marker'||mode==='practice'||!!anchor&&!failed
   $('lock').textContent=anchor?'重新定位':mode==='manual'?'重选四角':'固定在这里'
@@ -256,7 +413,9 @@ canvas.onpointerdown=e=>{
   const p={x:e.clientX,y:e.clientY}
   if(!ready){if(mode==='manual')calibrate(p);return}
   if(now-began<.8)return
-  const key='tap'+e.pointerId,r=ray(p.x,p.y),q=at(r,.012)
+  const key='tap'+e.pointerId,r=ray(p.x,p.y)
+  if(matchMode){handleMatchTap(r);return}
+  const q=at(r,.012)
   if(q&&Math.hypot(q.x,q.z)<.078){rig.roll();sound.play('hit');return}
   if(game.grab(key,r)){
     canvas.setPointerCapture(e.pointerId);touch.set(e.pointerId,{key,...p})
@@ -293,6 +452,57 @@ $('matte').onclick=()=>{
   $('matte').textContent=showingHand?'手部遮挡已开':'手部遮挡已关'
 }
 for(const id of ['seat','marker','manual','practice'])$(id).onclick=()=>enter(id)
+$('mahjong').onclick=()=>{$('mahjong-panel').hidden=!$('mahjong-panel').hidden}
+$('mahjong-hide').onclick=()=>$('mahjong-panel').hidden=true
+$('mode-half').onclick=()=>{matchModeChoice='half';$('mode-half').setAttribute('aria-pressed','true');$('mode-full').setAttribute('aria-pressed','false')}
+$('mode-full').onclick=()=>{matchModeChoice='full';$('mode-full').setAttribute('aria-pressed','true');$('mode-half').setAttribute('aria-pressed','false')}
+$('mahjong-start').onclick=startLongyanMatch
+$('mahjong-exit').onclick=exitLongyanMatch
+$('mahjong-draw').onclick=()=>{
+  if(match?.humanDraw()!==false){syncMatchToTable();refreshMatchUI()}
+}
+$('mahjong-win').onclick=()=>{
+  if(!match)return
+  if(match.pendingPrompt==='opening-claim')match.humanOpeningWin()
+  else if(match.pendingPrompt==='rob-kong')match.humanRobKong()
+  else match.humanSelfDraw()
+  syncMatchToTable();refreshMatchUI()
+}
+$('mahjong-pong').onclick=()=>{
+  if(match?.humanPong()){syncMatchToTable();refreshMatchUI()}
+}
+$('mahjong-pass').onclick=()=>{
+  if(match?.humanPass()){syncMatchToTable();refreshMatchUI();scheduleMatchAI(280)}
+}
+$('mahjong-kong').onclick=()=>{
+  if(!match)return
+  if(match.pendingPrompt==='claim'){
+    if(match.humanKongFromDiscard()){syncMatchToTable();refreshMatchUI()}
+    return
+  }
+  const options=match.humanKongOptions()
+  if(options.length===1){
+    const option=options[0]
+    if(option.type==='concealed')match.humanConcealedKong(option.tile)
+    else match.humanAddedKong(option.tile)
+    syncMatchToTable();refreshMatchUI();scheduleMatchAI(320)
+  }else if(options.length>1){
+    const menu=$('mahjong-kong-menu');menu.replaceChildren();menu.hidden=false
+    for(const option of options){
+      const button=document.createElement('button')
+      button.textContent=(option.type==='concealed'?'暗杠 ':'补杠 ')+option.tile
+      button.onclick=()=>{
+        if(option.type==='concealed')match.humanConcealedKong(option.tile)
+        else match.humanAddedKong(option.tile)
+        menu.hidden=true;syncMatchToTable();refreshMatchUI();scheduleMatchAI(320)
+      }
+      menu.append(button)
+    }
+  }
+}
+$('mahjong-next').onclick=()=>{
+  if(match?.nextRound()){syncMatchToTable();refreshMatchUI();scheduleMatchAI(420)}
+}
 function gripUI(){
   $('one').setAttribute('aria-pressed',String(!game.four))
   $('four').setAttribute('aria-pressed',String(game.four))
@@ -302,7 +512,7 @@ $('four').onclick=()=>{game.choose(true);gripUI()}
 for(const id of ['flip','stand','out'])$(id).onclick=()=>{if(ready)game.action(id)}
 $('audio').onclick=()=>{$('audio').textContent=sound.toggle()?'音效开':'音效关'}
 $('deal').onclick=()=>{
-  if(!ready||now-began<.8)return
+  if(matchMode||!ready||now-began<.8)return
   stop()
   if($('deal').textContent==='发牌'){game.sit();$('deal').textContent='洗牌'}
   else {game.reset();green=!green;$('deal').textContent='发牌'}
