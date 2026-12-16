@@ -603,7 +603,8 @@ export class LongyanGame {
     this.turn = player;
     this.phase = 'draw';
     this.events.push({ type: 'open-kong', player, tile, from });
-    return this.drawWithReplacement(player, 'tail') !== false;
+    this.drawWithReplacement(player, 'tail');
+    return true;
   }
 
   concealedKong(player, tile) {
@@ -614,7 +615,8 @@ export class LongyanGame {
     this.players[player].tourLevel = 0;
     this.phase = 'draw';
     this.events.push({ type: 'concealed-kong', player, tile });
-    return this.drawWithReplacement(player, 'tail') !== false;
+    this.drawWithReplacement(player, 'tail');
+    return true;
   }
 
   addedKong(player, tile) {
@@ -669,7 +671,8 @@ export class LongyanGame {
     this.turn = player;
     this.phase = 'draw';
     this.events.push({ type: 'added-kong', player, tile });
-    return this.drawWithReplacement(player, 'tail') !== false;
+    this.drawWithReplacement(player, 'tail');
+    return true;
   }
 
   declareSelfDraw(player = this.turn, tourLevel = 0) {
