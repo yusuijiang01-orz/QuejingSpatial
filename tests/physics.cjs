@@ -127,11 +127,11 @@ test('a released tile keeps only a small capped amount of hand momentum',()=>{
   const b=tile(0,0,.0118,.16,{owner:key})
   table.tiles=[b]
   table.grips.set(key,{group:[b],x:0,z:.16,tx:0,tz:.16,height:.08,
-    vx:1.2,vz:-.8,offsets:[{x:0,y:0,z:0}]})
+    vx:.18,vz:-.12,offsets:[{x:0,y:0,z:0}]})
   table.release(key,true)
   assert.equal(b.owner,null)
-  assert.ok(b.vx>0&&b.vx<=.12,'release momentum should be subtle and capped')
-  assert.ok(b.vz<0&&b.vz>=-.12,'both axes should preserve only a small residual drift')
+  assert.ok(b.vx>0&&b.vx<=.035,'release momentum should be subtle and capped')
+  assert.ok(b.vz<0&&b.vz>=-.035,'both axes should preserve only a small residual drift')
 })
 
 test('a tile landing on felt gets a tiny damped rebound and a landing sound',()=>{
