@@ -93,4 +93,4 @@ npm test
 - `src/longyan-match.js`：四人回合编排、AI 出牌策略、碰杠响应、玩家操作和累计分数。
 - `src/live.js`：把规则状态映射到原有 3D 实景牌桌，不替换原 AR 定位与 Three.js 渲染器。
 
-验证：`npm ci && npm test && npm run build`。GitHub Actions 会在分支推送和 Pull Request 时运行测试与构建。
+验证：`npm ci && npm test && npm run build`。测试覆盖半自摸/全自摸四人 AI 对局模拟、144 张实体牌守恒、金牌游金和胡牌倍率；GitHub Actions 会在分支推送和 Pull Request 时运行测试与构建，并自动更新 `js/live.js`。
