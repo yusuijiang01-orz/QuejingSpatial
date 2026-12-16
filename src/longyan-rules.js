@@ -184,13 +184,13 @@ function canThirteenOrphans(counts, jokers) {
   return jokers === missing + (duplicates === 0 ? 1 : 0);
 }
 
-function isSingleTour(hand, winningTile, goldFaces) {
+function isSingleTour(hand, winningTile, goldFaces, meldCount = 0) {
   if (winningTile == null) return false;
   const rest = hand.slice();
   const index = rest.indexOf(winningTile);
   if (index < 0) return false;
   rest.splice(index, 1);
-  if (rest.length !== 13) return false;
+  if (rest.length !== 13 - 3 * meldCount) return false;
   const split = handCounts(rest, goldFaces);
   if (!split || split.jokers !== 1) return false;
   return canMelds(split.counts, 0);
@@ -223,7 +223,7 @@ export function analyzeWin(hand, options = {}) {
   let tourLevel = Number.isInteger(options.tourLevel) ? Math.max(0, Math.min(3, options.tourLevel)) : 0;
   if (pattern === 'thirteen-orphans') tourLevel = 2;
   else if (pattern === 'standard' && options.winMethod === 'self-draw' &&
-           isSingleTour(hand, options.winningTile, goldFaces)) tourLevel = Math.max(1, tourLevel);
+           isSingleTour(hand, options.winningTile, goldFaces, meldCount)) tourLevel = Math.max(1, tourLevel);
 
   const result = { win: true, kind: pattern, pattern, goldCount, tourLevel };
   if (options.winMethod === 'gold-claim') return { ...result, kind: 'rob-gold' };
