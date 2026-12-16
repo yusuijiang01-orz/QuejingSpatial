@@ -417,6 +417,7 @@ export class LongyanMatch {
 
   snapshot() {
     if (!this.game) return { phase: 'idle', mode: this.mode, totalScores: this.totalScores.slice() };
+    this.totalScores = this.game.players.map(player => player.score);
     return {
       ...this.game.snapshot(),
       round: this.round,
