@@ -10,6 +10,7 @@ import {estimate,focal} from './pose.js'
 import {sceneFor} from './render.js'
 import {LongyanMatch} from './longyan-match.js'
 import {tileName} from './longyan-rules.js'
+import {speechForEvent,winningHandDescription} from './mahjong-voice.js'
 const $=id=>document.getElementById(id)
 const video=$('cam'),canvas=$('view'),ctx=$('ui').getContext('2d'),start=$('start')
 const game=new Hands(),sound=Q.createSound(),detector=new AR.Detector()
@@ -21,7 +22,7 @@ let recorded=new WeakSet(),lastTotal=0,lastDelta=0
 let match=null,matchMode=false,matchTimer=null,matchTiles=new Map(),matchModeChoice='half'
 let rivers=[],throwAim=null
 let grip=null,boardGame=null,wallHead=null,handSeen=0
-let matchPins=new Map(),matchPanelManual=false
+let matchPins=new Map(),matchPanelManual=false,spokenEvents=0,touchPush=null
 let anchor=null,lastFrame=-1,failed=false
 let rig,mode='practice',vision,loading,status='',points=[],ready=false,prev=0,lastMark=-1,lastScan=-1,seen=0
 let now=0,w,h,view,green=false,began=-2,nextTip=0,tip='',pending=false,wasReady=false,trackingLostAt=0
@@ -211,7 +212,7 @@ function phaseLabel(){
   return g.phase
 }
 function setMatchTile(b,tile,x,z,y,turn=0,pose=0,meta=null){
-  b.concealed=meta?.zone==='hand'&&meta.seat!==0
+  b.concealed=meta?.zone==='hand'&&meta.seat!==0&&!(match?.game.phase==='finished'&&match.game.winner===meta.seat)
   b.wild=meta?.zone==='hand'&&meta.seat===0&&match.game.isWild(tile)
   b.id=tile;b.x=x;b.z=z;b.y=y;b.turn=turn;b.face=pose
   b.h=pose===0?.0225:.011
@@ -244,10 +245,11 @@ function syncMatchToTable(held=null,insertion=-1){
   for(const player of g.players){
     const pos=positions[player.seat]
     const seat=player.seat,offset=racks[seat].center
+    const reveal=g.phase==='finished'&&g.winner===seat
     player.hand.forEach((tile,i)=>{
       const p=pos(i,player.hand.length)
       put(tile,p.x+[offset,0,-offset,0][seat],p.z+[0,-offset,0,offset][seat],
-        p.y,p.turn,p.pose,{zone:'hand',seat,tile,index:i})
+        p.y,p.turn,reveal?-1:p.pose,{zone:'hand',seat,tile,index:i,slot:i})
     })
   }
   for(const p of g.players)rivers[p.seat].length=Math.min(rivers[p.seat].length,p.discards.length)
@@ -260,20 +262,19 @@ function syncMatchToTable(held=null,insertion=-1){
     player.melds.forEach((meld,meldIndex)=>{
       meldFaces(meld).forEach((face,i)=>{
         const offset=racks[seat].groups[meldIndex]+i*.034
-        put(meld.tile,[offset,.37,-offset,-.37][seat],[.37,-offset,-.37,offset][seat],
+        put(meld.tile,[offset,.31,-offset,-.31][seat],[.31,-offset,-.31,offset][seat],
           .0118,seat,face,{zone:'meld',seat,tile:meld.tile,slot:meldIndex*4+i})
       })
     })
   }
   throwAim=null
   for(const player of g.players){
+    const seat=player.seat,flowers=rackLayout([],0,player.flowers.length)
     player.flowers.forEach((tile,i)=>{
-      let x,z
-      if(player.seat===0){x=.31;z=.37-i*.024}
-      else if(player.seat===2){x=-.31;z=-.37+i*.024}
-      else if(player.seat===1){x=.37-i*.024;z=-.31}
-      else{x=-.37+i*.024;z=.31}
-      put(tile,x,z,.0233,player.seat,0,{zone:'flower',seat:player.seat,tile})
+      const offset=flowers.groups[i]
+      const x=[offset,.265,-offset,-.265][seat]
+      const z=[.265,-offset,-.265,offset][seat]
+      put(tile,x,z,.0118,seat,-1,{zone:'flower',seat,tile,slot:i})
     })
   }
 
@@ -312,8 +313,18 @@ for(const [button,target] of [['menu-camera','setup'],['menu-seat','perspective'
   }
 }
 $('score-badge').onclick=()=>{updateScore();$('score-board').showModal()}
+function speakMatchEvents(){
+  if(!match?.game)return
+  const events=match.game.events
+  if(spokenEvents>events.length)spokenEvents=0
+  while(spokenEvents<events.length){
+    const phrase=speechForEvent(events[spokenEvents++])
+    if(phrase)sound.speak(phrase)
+  }
+}
 function refreshMatchUI(){
   if(!match)return
+  speakMatchEvents()
   if(match.phase==='finished'&&!recorded.has(match.game)){
     recorded.add(match.game)
     const total=match.game.players[0].score
@@ -331,6 +342,10 @@ function refreshMatchUI(){
   if(s.pendingPrompt==='claim')message=names[s.lastDiscard.player]+'家打出 '+tileName(s.lastDiscard.tile)+(s.humanClaim?.kong?' · 可碰杠':' · 可碰')
   else if(s.humanKongs.length)message=s.humanKongs.map(o=>(o.type==='concealed'?'可暗杠 ':'可补杠 ')+tileName(o.tile)).join(' · ')
   $('mahjong-message').textContent=message
+  const winDetails=$('mahjong-win-details')
+  const reveal=s.phase==='finished'&&s.winner!=null
+  winDetails.hidden=!reveal
+  winDetails.textContent=reveal?winningHandDescription(s):''
   $('mahjong-start').hidden=!!matchMode
   $('mode-half').hidden=!!matchMode;$('mode-full').hidden=!!matchMode
   $('mahjong-win').hidden=!(s.humanWin||['opening-claim','rob-kong'].includes(s.pendingPrompt))
@@ -366,8 +381,9 @@ function scheduleMatchAI(delay=360){
 }
 function startLongyanMatch(){
   if(!ready){$('mahjong-message').textContent='请先完成实景定位，或选择触屏练习模式。';return}
+  sound.unlock()
   if(matchTimer)clearTimeout(matchTimer)
-  lastTotal=0;lastDelta=0
+  lastTotal=0;lastDelta=0;spokenEvents=0
   matchMode=true;match=new LongyanMatch({mode:matchModeChoice,humanSeat:0});match.start()
   matchPanelManual=false;matchPins.clear();$('mahjong-panel').hidden=true
   stop();began=now;document.body.classList.add('mahjong-playing')
@@ -375,7 +391,7 @@ function startLongyanMatch(){
 }
 function exitLongyanMatch(){
   if(matchTimer)clearTimeout(matchTimer)
-  grip=null;boardGame=null;wallHead=null;matchTimer=null;match=null;matchMode=false;matchTiles.clear()
+  grip=null;boardGame=null;wallHead=null;matchTimer=null;match=null;matchMode=false;matchTiles.clear();spokenEvents=0;touchPush=null
   matchPins.clear();matchPanelManual=false;$('mahjong-panel').classList.remove('match-prompt')
   document.body.classList.remove('mahjong-playing');$('mahjong-panel').hidden=true
   $('mahjong-start').hidden=false;$('mode-half').hidden=false;$('mode-full').hidden=false
@@ -715,7 +731,7 @@ $('mahjong-kong').onclick=()=>{
   }
 }
 $('mahjong-next').onclick=()=>{
-  if(match?.nextRound()){syncMatchToTable();refreshMatchUI();scheduleMatchAI(420)}
+  if(match?.nextRound()){spokenEvents=0;syncMatchToTable();refreshMatchUI();scheduleMatchAI(420)}
 }
 function gripUI(){
   $('one').setAttribute('aria-pressed',String(!game.four))
@@ -725,6 +741,8 @@ $('one').onclick=()=>{game.choose(false);gripUI()}
 $('four').onclick=()=>{game.choose(true);gripUI()}
 for(const id of ['flip','stand','out'])$(id).onclick=()=>{if(ready)game.action(id)}
 $('audio').onclick=()=>{$('audio').textContent=sound.toggle()?'音效开':'音效关'}
+$('voice').onclick=()=>{$('voice').textContent=sound.toggleVoice()?'语音开':'语音关'}
+$('menu-voice').onclick=()=>{$('table-menu').close();$('voice').textContent=sound.toggleVoice()?'语音开':'语音关'}
 $('deal').onclick=()=>{
   if(matchMode||!ready||now-began<.8)return
   stop()
