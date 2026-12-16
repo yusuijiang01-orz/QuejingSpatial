@@ -140,3 +140,9 @@ body:not(.mahjong-playing) #table-settings{display:none}
 .menu-actions{display:grid;gap:8px;margin-top:15px}
 #table-menu .menu-actions button{background:#374537;color:#f4e8ce;border:1px solid #8d7951}
 @media(max-width:480px){.table-tools #table-settings{padding:6px}}
+
+#voice{color:#f2dfb8}
+#mahjong-win-details{white-space:pre-line;margin:7px 0;padding:9px 10px;border:1px solid #b49a6266;border-radius:8px;background:#111b18a8;color:#f3e5c8;font-size:12px;line-height:1.7;letter-spacing:.02em}
+#mahjong-win-details[hidden]{display:none}
+.mahjong-playing #mahjong-win-details{border-color:#c5a56b88;background:#151e19;color:#fff0d0}
+#menu-voice{border-color:#c5a56b!important}
