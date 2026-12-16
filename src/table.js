@@ -161,10 +161,22 @@ export class Table {
       xMax=Math.min(xMax,edge-b.w-Math.abs(g.offsets[i].x))
       zMax=Math.min(zMax,edge-b.l-Math.abs(g.offsets[i].z))
     })
-    const dx=clamp(g.tx,-xMax,xMax)-g.x,dz=clamp(g.tz,-zMax,zMax)-g.z
-    const f=snap?1:Math.min(1-Math.exp(-dt*35),dt*2.8/(Math.hypot(dx,dz)||1))
-    g.x=clamp(g.x+f*dx,-xMax,xMax);g.z=clamp(g.z+f*dz,-zMax,zMax)
-    if(!snap){g.vx=.8*g.vx+.2*f*dx/dt;g.vz=.8*g.vz+.2*f*dz/dt}
+    const tx=clamp(g.tx,-xMax,xMax),tz=clamp(g.tz,-zMax,zMax)
+    if(snap){
+      g.x=tx;g.z=tz;g.vx=0;g.vz=0
+    }else{
+      // A held tile follows the pinch through a critically damped spring.
+      // The short lag and bounded speed make it feel solid without wobbling.
+      const frequency=22,stiffness=frequency*frequency,damping=2*frequency
+      const ax=(tx-g.x)*stiffness-g.vx*damping
+      const az=(tz-g.z)*stiffness-g.vz*damping
+      g.vx=clamp(g.vx+ax*dt,-1.15,1.15)
+      g.vz=clamp(g.vz+az*dt,-1.15,1.15)
+      g.x=clamp(g.x+g.vx*dt,-xMax,xMax)
+      g.z=clamp(g.z+g.vz*dt,-zMax,zMax)
+      if(Math.abs(tx-g.x)<.00018&&Math.abs(g.vx)<.006){g.x=tx;g.vx=0}
+      if(Math.abs(tz-g.z)<.00018&&Math.abs(g.vz)<.006){g.z=tz;g.vz=0}
+    }
     let bottom=g.height
     g.group.forEach((b,i)=>{
       const o=g.offsets[i]
@@ -228,6 +240,9 @@ export class Table {
   release(key,place=true){
     const g=this.grips.get(key)
     if(!g)return
+    // Preserve only a small part of the tile's spring velocity on release.
+    // This gives a natural settle, while the cap prevents an intentional throw.
+    const releaseVx=g.vx||0,releaseVz=g.vz||0
     this.selected=g.group
     if(place&&g.dock){
       const spot=this.rackSpace(g.group,g.rackX)
@@ -251,7 +266,13 @@ export class Table {
       g.tx=g.x+dx;g.tz=g.z+dz
     }
     this.carry(g,.01,true)
-    for(const b of g.group){b.owner=null;b.vx=b.vz=b.vy=0;b.omega=0}
+    for(const b of g.group){
+      b.owner=null
+      const transfer=place&&!g.dock
+      b.vx=transfer?clamp(releaseVx*.18,-.12,.12):0
+      b.vz=transfer?clamp(releaseVz*.18,-.12,.12):0
+      b.vy=0;b.omega=0
+    }
     this.grips.delete(key);this.idle=false
   }
   // A moving fingertip or palm transfers momentum instead of teleporting tiles.
@@ -259,7 +280,10 @@ export class Table {
     if(!q||!p||p.y<-.015||p.y>.1)return
     const dx=p.x-q.x,dz=p.z-q.z,v=Math.hypot(dx,dz)
     if(v<.0015||v>.085)return
-    const speed=Math.min(.48,v*13)
+    // A gentle stroke should only nudge the tile; a firm sweep should
+    // transfer a clearly stronger impulse without turning into a flick.
+    const stroke=clamp((v-.0015)/.0835,0,1)
+    const speed=.018+.462*Math.pow(stroke,1.45)
     let touched=false
     for(const b of this.tiles){
       if(b.owner!==null||b.static||filter&&!filter(b)||Math.abs(b.y-p.y)>b.h+r)continue
@@ -319,8 +343,13 @@ export class Table {
         }
         b.vy=Math.max(-2,b.vy-9.81*dt);b.y+=b.vy*dt
         if(b.y<=support+b.h){
-          if(b.vy<-.32)this.soundEvent(support>.01?'hit':'drop',clamp((-b.vy-.32)*.58,.12,1),b.x/edge)
-          b.y=support+b.h;b.vy=0
+          if(b.vy<-.32){
+            const impactSpeed=-b.vy
+            this.soundEvent(support>.01?'hit':'drop',clamp((impactSpeed-.32)*.58,.12,1),b.x/edge)
+            // Felt suppresses most rebound; retain only a tiny, quickly dying lift.
+            b.vy=impactSpeed>.65?Math.min(.16,impactSpeed*.075):0
+          }else if(b.vy<0)b.vy=0
+          b.y=support+b.h
           const damp=Math.exp(-dt*16)
           b.vx*=damp;b.vz*=damp
           if(Math.hypot(b.vx,b.vz)<.007)b.vx=b.vz=0
