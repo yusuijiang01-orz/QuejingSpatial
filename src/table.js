@@ -260,14 +260,14 @@ export class Table {
     this.grips.delete(key);this.idle=false
   }
   // A moving fingertip or palm transfers momentum instead of teleporting tiles.
-  push(p,q,r){
+  push(p,q,r,filter=null){
     if(!q||!p||p.y<-.015||p.y>.1)return
     const dx=p.x-q.x,dz=p.z-q.z,v=Math.hypot(dx,dz)
     if(v<.0015||v>.085)return
     const speed=Math.min(.48,v*13)
     let touched=false
     for(const b of this.tiles){
-      if(b.owner!==null||Math.abs(b.y-p.y)>b.h+r)continue
+      if(b.owner!==null||filter&&!filter(b)||Math.abs(b.y-p.y)>b.h+r)continue
       const x=b.x-p.x,z=b.z-p.z
       if(Math.hypot(Math.max(0,Math.abs(x)-b.w),Math.max(0,Math.abs(z)-b.l))>r||x*dx+z*dz<0)continue
       const influence=clamp(1-Math.hypot(x,z)/(r+Math.max(b.w,b.l)),.12,1)
