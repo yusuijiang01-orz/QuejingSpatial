@@ -266,7 +266,7 @@ function syncMatchToTable(){
 function refreshMatchUI(){
   if(!match)return
   const s=match.snapshot(),names=['东','南','西','北']
-  $('mahjong-score').textContent=s.totalScores.map((score,i)=>names[i]+(i===s.dealer?'庄':'家')+' '+score).join('　')+'　牌墙 '+s.wallCount+'　金 '+(s.goldFaces||[]).map(tileName).join('/')
+  $('mahjong-score').textContent='第'+s.round+'局　'+s.totalScores.map((score,i)=>names[i]+(i===s.dealer?'庄':'家')+' '+score).join('　')+'　牌墙 '+s.wallCount+'　金 '+(s.goldFaces||[]).map(tileName).join('/')
   let message=s.message||''
   if(s.phase==='discard'&&s.turn===s.humanSeat)message+=' · 点击面前的牌打出'
   else if(s.phase==='draw'&&s.turn===s.humanSeat)message+=' · 请摸牌'
