@@ -3,19 +3,30 @@
 // adjusted for the discrete quarter-turn stored in tile.turn.
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b))
 const angle=b=>Number.isFinite(b.yaw)?b.yaw:0
+function trig(b){
+  const a=angle(b)
+  if(b._contactAngle!==a){
+    b._contactAngle=a;b._contactCos=Math.cos(a);b._contactSin=Math.sin(a)
+  }
+  return [b._contactCos,b._contactSin]
+}
 
 function axes(b){
-  const a=angle(b),c=Math.cos(a),s=Math.sin(a)
+  const [c,s]=trig(b)
   return [[c,-s],[s,c]]
 }
 
 export function projectedRadius(b,nx,nz){
-  const a=angle(b),c=Math.cos(a),s=Math.sin(a)
+  const [c,s]=trig(b)
   return b.w*Math.abs(c*nx-s*nz)+b.l*Math.abs(s*nx+c*nz)
 }
 
 export function overlapInfo(a,b){
   const dx=a.x-b.x,dz=a.z-b.z
+  // Cheap rotated-AABB rejection keeps the 144-tile broad phase inexpensive.
+  const ax=projectedRadius(a,1,0),az=projectedRadius(a,0,1)
+  const bx=projectedRadius(b,1,0),bz=projectedRadius(b,0,1)
+  if(Math.abs(dx)>=ax+bx-.00001||Math.abs(dz)>=az+bz-.00001)return null
   let depth=Infinity,nx=0,nz=0
   for(const axis of [...axes(a),...axes(b)]){
     const d=dx*axis[0]+dz*axis[1]
@@ -41,7 +52,7 @@ export function overlapInfo(a,b){
 }
 
 export function rayBox(b,r,pad=0){
-  const a=angle(b),c=Math.cos(a),s=Math.sin(a)
+  const [c,s]=trig(b)
   const dx=r.o[0]-b.x,dz=r.o[2]-b.z
   const origin=[c*dx-s*dz,r.o[1]-b.y,s*dx+c*dz]
   const direction=[c*r.d[0]-s*r.d[2],r.d[1],s*r.d[0]+c*r.d[2]]
@@ -61,7 +72,7 @@ export function rayBox(b,r,pad=0){
 }
 
 export function closestPoint(b,x,z){
-  const a=angle(b),c=Math.cos(a),s=Math.sin(a)
+  const [c,s]=trig(b)
   const dx=x-b.x,dz=z-b.z
   const localX=clamp(c*dx-s*dz,-b.w,b.w)
   const localZ=clamp(s*dx+c*dz,-b.l,b.l)
