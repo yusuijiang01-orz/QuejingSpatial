@@ -1,5 +1,5 @@
 import {
-  LongyanGame, analyzeWin, isWildTile, normalizeMode
+  LongyanGame, analyzeWin, isWildTile, normalizeMode, tileName
 } from './longyan-rules.js';
 
 const nextSeat = seat => (seat + 1) % 4;
@@ -275,7 +275,7 @@ export class LongyanMatch {
     const ok = this.game.discard(seat, tile);
     this.game.allowDiscardWild = old;
     if (ok) {
-      this.message = 'AI ' + (seat + 1) + ' 打出 ' + tile;
+      this.message = 'AI ' + (seat + 1) + ' 打出 ' + tileName(tile);
       this.passed.clear();
       return 'ai-discard';
     }
@@ -300,7 +300,7 @@ export class LongyanMatch {
     const tile = this.game.draw(this.humanSeat);
     if (tile === false) { this.message = '流局：牌墙已空'; return false; }
     this.pendingPrompt = null;
-    this.message = '摸到 ' + tile;
+    this.message = '摸到 ' + tileName(tile);
     return tile;
   }
 
@@ -310,7 +310,7 @@ export class LongyanMatch {
     if (ok) {
       this.pendingPrompt = null;
       this.passed.clear();
-      this.message = '你打出 ' + tile;
+      this.message = '你打出 ' + tileName(tile);
     }
     return ok;
   }
