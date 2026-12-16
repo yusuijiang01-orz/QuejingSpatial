@@ -533,7 +533,8 @@ export class LongyanGame {
     const rest = hand.slice();
     if (!removeCopies(rest, tile, 1)) return false;
     const tourReady = this.isWild(tile) && isTourReadyHand(rest, this.goldFaces, state.melds.length);
-    if (!this.allowDiscardWild && this.isWild(tile) && !tourReady) return false;
+    const forcedWildDiscard = hand.every(t => this.isWild(t));
+    if (!this.allowDiscardWild && this.isWild(tile) && !tourReady && !forcedWildDiscard) return false;
     const nextTourLevel = tourReady ? Math.min(3, (state.tourLevel || 0) + 1) : 0;
     const round = state.discards.length;
     if (!removeCopies(hand, tile, 1)) return false;
