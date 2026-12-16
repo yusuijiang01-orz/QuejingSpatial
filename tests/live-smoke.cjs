@@ -44,14 +44,14 @@ async function waitForServer(url, child) {
 
     await page.waitForFunction(
       () => document.querySelector('#state')?.textContent.includes('触屏练习'),
-      { timeout: 8000 }
+      null, { timeout: 8000 }
     );
     await page.locator('#mahjong').click();
     await page.locator('#mahjong-start').click();
 
     await page.waitForFunction(
       () => document.querySelector('#state')?.textContent.includes('龙岩麻将'),
-      { timeout: 8000 }
+      null, { timeout: 8000 }
     );
     assert.equal(await page.locator('#mahjong-start').isVisible(), false);
     assert.equal(await page.locator('#view').evaluate(canvas => canvas.width > 0 && canvas.height > 0), true);
