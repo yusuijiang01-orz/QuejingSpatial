@@ -202,10 +202,10 @@ function syncMatchToTable(){
     return b
   }
   const positions=[
-    (i,n)=>({x:(i-(n-1)/2)*.034+(n===14&&i===n-1?.012:0),z:.354,y:.0233,turn:0,pose:0}),
-    (i,n)=>({x:.354,z:-(i-(n-1)/2)*.034,y:.0118,turn:1,pose:1}),
-    (i,n)=>({x:-(i-(n-1)/2)*.034,z:-.354,y:.0118,turn:2,pose:1}),
-    (i,n)=>({x:-.354,z:(i-(n-1)/2)*.034,y:.0118,turn:3,pose:1})
+    (i,n)=>({x:(i-(n-1)/2)*.034+(n===14&&i===n-1?.012:0),z:.39,y:.0233,turn:0,pose:0}),
+    (i,n)=>({x:.39,z:-(i-(n-1)/2)*.034,y:.0118,turn:1,pose:1}),
+    (i,n)=>({x:-(i-(n-1)/2)*.034,z:-.39,y:.0118,turn:2,pose:1}),
+    (i,n)=>({x:-.39,z:(i-(n-1)/2)*.034,y:.0118,turn:3,pose:1})
   ]
   for(const player of g.players){
     const pos=positions[player.seat]
@@ -215,10 +215,10 @@ function syncMatchToTable(){
     const seat=player.seat, turn=seat
     player.discards.forEach((tile,i)=>{
       const row=Math.floor(i/6),col=i%6;let x,z
-      if(seat===0){x=(col-2.5)*.034;z=.115+row*.034}
-      else if(seat===2){x=(2.5-col)*.034;z=-.115-row*.034}
-      else if(seat===1){x=.115+row*.034;z=(2.5-col)*.034}
-      else{x=-.115-row*.034;z=(col-2.5)*.034}
+      if(seat===0){x=(col-2.5)*.034;z=.12+row*.034}
+      else if(seat===2){x=(2.5-col)*.034;z=-.12-row*.034}
+      else if(seat===1){x=.12+row*.034;z=(2.5-col)*.034}
+      else{x=-.12-row*.034;z=(col-2.5)*.034}
       put(tile,x,z,.0233,turn,0,{zone:'discard',seat,tile})
     })
   }
@@ -227,10 +227,10 @@ function syncMatchToTable(){
       const count=meld.type==='pong'?3:4
       for(let i=0;i<count;i++){
         let x,z,turn=player.seat
-        if(player.seat===0){x=-.25+meldIndex*.105+i*.024;z=.265}
-        else if(player.seat===2){x=.25-meldIndex*.105-i*.024;z=-.265}
-        else if(player.seat===1){x=.265;z=.25-meldIndex*.105-i*.024}
-        else{x=-.265;z=-.25+meldIndex*.105+i*.024}
+        if(player.seat===0){x=-.30+meldIndex*.14+i*.034;z=.33}
+        else if(player.seat===2){x=.30-meldIndex*.14-i*.034;z=-.33}
+        else if(player.seat===1){x=.33;z=.30-meldIndex*.14-i*.034}
+        else{x=-.33;z=-.30+meldIndex*.14+i*.034}
         put(meld.tile,x,z,.0233,turn,0,{zone:'meld',seat:player.seat,tile:meld.tile})
       }
     })
@@ -238,10 +238,10 @@ function syncMatchToTable(){
   for(const player of g.players){
     player.flowers.forEach((tile,i)=>{
       let x,z
-      if(player.seat===0){x=.31-i*.024;z=.31}
-      else if(player.seat===2){x=-.31+i*.024;z=-.31}
-      else if(player.seat===1){x=.31;z=-.31+i*.024}
-      else{x=-.31;z=.31-i*.024}
+      if(player.seat===0){x=.31;z=.37-i*.024}
+      else if(player.seat===2){x=-.31;z=-.37+i*.024}
+      else if(player.seat===1){x=.37-i*.024;z=-.31}
+      else{x=-.37+i*.024;z=.31}
       put(tile,x,z,.0233,player.seat,0,{zone:'flower',seat:player.seat,tile})
     })
   }
