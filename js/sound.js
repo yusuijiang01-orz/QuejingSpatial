@@ -26,9 +26,33 @@
   }
   Q.createSound = function () {
     const Audio = window.AudioContext || window.webkitAudioContext;
-    let ctx, master, enabled = true;
-    const buffers = {};
+    let ctx, master, enabled = true, voiceEnabled = true, voiceReady = false, speaking = false;
+    const buffers = {}, voiceQueue = [];
+    const synthesis = window.speechSynthesis;
+    function pumpVoice() {
+      if (!voiceEnabled || !voiceReady || speaking || !synthesis || !voiceQueue.length) return;
+      const Utterance = window.SpeechSynthesisUtterance;
+      if (!Utterance) return;
+      const text = voiceQueue.shift();
+      const utterance = new Utterance(text);
+      utterance.lang = 'zh-CN'; utterance.rate = .94; utterance.pitch = 1; utterance.volume = .96;
+      const voices = synthesis.getVoices?.() || [];
+      const voice = voices.find(v => /^zh[-_]CN/i.test(v.lang)) || voices.find(v => /^zh/i.test(v.lang));
+      if (voice) utterance.voice = voice;
+      speaking = true;
+      utterance.onend = utterance.onerror = () => { speaking = false; setTimeout(pumpVoice, 80); };
+      try { synthesis.speak(utterance); } catch { speaking = false; }
+    }
+    function speak(text) {
+      if (!voiceEnabled || !text || !synthesis) return;
+      voiceQueue.push(String(text));
+      if (voiceQueue.length > 8) voiceQueue.splice(0, voiceQueue.length - 8);
+      pumpVoice();
+    }
     function unlock() {
+      voiceReady = true;
+      try { synthesis?.resume(); } catch {}
+      pumpVoice();
       if (!Audio || !enabled) return;
       try {
         if (!ctx) {
@@ -58,7 +82,13 @@
       if (kind === 'hit') strike(.005, .46, pitch * .94);
     }
     return {
-      unlock, play,
+      unlock, play, speak,
+      toggleVoice() {
+        voiceEnabled = !voiceEnabled;
+        if (!voiceEnabled) { voiceQueue.length = 0; try { synthesis?.cancel(); } catch {} speaking = false; }
+        else { voiceReady = true; try { synthesis?.resume(); } catch {} pumpVoice(); }
+        return voiceEnabled;
+      },
       toggle() {
         enabled = !enabled;
         unlock();
