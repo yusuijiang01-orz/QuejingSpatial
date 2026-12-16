@@ -234,7 +234,7 @@ function setMatchTile(b,tile,x,z,y,turn=0,pose=0,meta=null){
   b.h=pose===0?.0225:.011
   b.w=turn%2?(pose===0?.011:.0225):.0165
   b.l=turn%2?.0165:(pose===0?.011:.0225)
-  b.vx=b.vy=b.vz=0;b.owner=null;b.transition=null
+  b.vx=b.vy=b.vz=0;b.yaw=0;b.omega=0;b.owner=null;b.transition=null
   if(meta)matchTiles.set(b.n,meta)
 }
 function syncMatchToTable(held=null,insertion=-1){
