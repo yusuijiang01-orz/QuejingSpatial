@@ -7,6 +7,7 @@ import {at} from './table.js'
 import {estimate,focal} from './pose.js'
 import {sceneFor} from './render.js'
 import {LongyanMatch} from './longyan-match.js'
+import {tileName} from './longyan-rules.js'
 const $=id=>document.getElementById(id)
 const video=$('cam'),canvas=$('view'),ctx=$('ui').getContext('2d'),start=$('start')
 const game=new Hands(),sound=Q.createSound(),detector=new AR.Detector()
@@ -261,7 +262,7 @@ function syncMatchToTable(){
 function refreshMatchUI(){
   if(!match)return
   const s=match.snapshot(),names=['东','南','西','北']
-  $('mahjong-score').textContent=s.totalScores.map((score,i)=>names[i]+(i===s.dealer?'庄':'家')+' '+score).join('　')+'　牌墙 '+s.wallCount
+  $('mahjong-score').textContent=s.totalScores.map((score,i)=>names[i]+(i===s.dealer?'庄':'家')+' '+score).join('　')+'　牌墙 '+s.wallCount+'　金 '+(s.goldFaces||[]).map(tileName).join('/')
   let message=s.message||''
   if(s.phase==='discard'&&s.turn===s.humanSeat)message+=' · 点击面前的牌打出'
   else if(s.phase==='draw'&&s.turn===s.humanSeat)message+=' · 请摸牌'
