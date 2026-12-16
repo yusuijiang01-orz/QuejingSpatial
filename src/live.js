@@ -190,8 +190,8 @@ function observe(){
       const openPalm=ratio>.72&&Math.hypot(p[12].x-p[0].x,p[12].y-p[0].y)>span*1.35&&
         Math.hypot(p[16].x-p[0].x,p[16].y-p[0].y)>span*1.2
       if(!pin.held&&openPalm&&joints&&pin.lastTips){
-        for(const i of [4,8,12,16,20])game.push(joints[i],pin.lastTips[i],.013)
-        game.push(joints[9],pin.lastTips[9],.024)
+        for(const i of [4,8,12,16,20])game.push(joints[i],pin.lastTips[i],.013,b=>matchTiles.get(b.n)?.zone==='discard')
+        game.push(joints[9],pin.lastTips[9],.024,b=>matchTiles.get(b.n)?.zone==='discard')
       }
       pin.lastTips=joints
       const aim=ray(cursor.x,cursor.y)
@@ -240,7 +240,7 @@ function setMatchTile(b,tile,x,z,y,turn=0,pose=0,meta=null){
 function syncMatchToTable(held=null,insertion=-1){
   if(!match?.game)return
   const g=match.game, pool=game.tiles.slice().sort((a,b)=>a.n-b.n)
-  const old=boardGame===g?pool.map(b=>({...matchTiles.get(b.n),n:b.n,id:b.id,x:b.x,y:b.y,z:b.z,
+  const old=boardGame===g?pool.map(b=>({...matchTiles.get(b.n),n:b.n,id:b.id,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,
     pose:b.motionPose||{x:b.x,y:b.y,z:b.z,face:b.face,turn:b.turn},flight:b.flight})):[]
   if(boardGame!==g){rivers=[[],[],[],[]];throwAim=null}
   boardGame=g;grip=null
@@ -613,6 +613,10 @@ function frame(time){
     }
   }
   game.expire(now);game.step(dt)
+  if(matchMode)for(const b of game.tiles){
+    const meta=matchTiles.get(b.n),spot=meta?.zone==='discard'?rivers[meta.seat]?.[meta.slot]:null
+    if(spot){spot.x=b.x;spot.z=b.z;spot.turn=b.turn}
+  }
   if(!matchMode&&mode==='practice'){
     const held=game.grips.values().next().value?.group[0]
     if(held)game.handTargets[0]={pose:held}
@@ -648,6 +652,7 @@ canvas.onpointerdown=e=>{
   if(matchMode){
     beginMatch(key,r)
     if(grip?.key===key)canvas.setPointerCapture(e.pointerId)
+    else {const p=at(r,.026);if(p){touchPush={id:e.pointerId,last:{x:p.x,y:.026,z:p.z}};canvas.setPointerCapture(e.pointerId)}}
     return
   }
   const q=at(r,.012)
@@ -659,11 +664,17 @@ canvas.onpointerdown=e=>{
   }
 }
 canvas.onpointermove=e=>{
+  if(matchMode&&touchPush?.id===e.pointerId){
+    const p=at(ray(e.clientX,e.clientY),.026)
+    if(p){const current={x:p.x,y:.026,z:p.z};game.push(current,touchPush.last,.035,b=>matchTiles.get(b.n)?.zone==='discard');touchPush.last=current}
+    return
+  }
   if(grip?.key==='tap'+e.pointerId)moveGrip(grip,ray(e.clientX,e.clientY))
   const t=touch.get(e.pointerId)
   if(t)game.move(t.key,ray(e.clientX,e.clientY))
 }
 function release(e){
+  if(touchPush?.id===e.pointerId){touchPush=null;return}
   if(grip?.key==='tap'+e.pointerId){
     if(e.type==='pointerup')moveGrip(grip,ray(e.clientX,e.clientY))
     releaseMatch(grip.key,e.type==='pointerup')
