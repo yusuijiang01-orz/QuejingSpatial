@@ -256,7 +256,7 @@ export class Table {
         this.note='已摆到面前'
       }else this.note='面前空间不足，点立牌重试'
     }else{
-      // A release has no lateral impulse. Stacking remains available outside the rack.
+      // Release never becomes a throw; only a small, damped residual drift is retained.
       const base=g.group[0]
       let best=.017,dx=0,dz=0
       for(const c of this.tiles)if(c.owner===null&&c.face!==0&&base.face!==0){
