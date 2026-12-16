@@ -86,7 +86,8 @@ export function animateChanges(old,tiles,meta,held,insertion=-1){
     if(i<0){waiting.push(b);continue}
     const [o]=old.splice(i,1)
     if(o.x===b.x&&o.z===b.z&&o.y===b.y){
-      if(o.flight){b.flight=o.flight;b.motionPose=o.pose}
+      if(o.pose.face!==b.face||o.pose.turn!==b.turn)animateTile(b,o.pose,.28,.004,null)
+      else if(o.flight){b.flight=o.flight;b.motionPose=o.pose}
     }else animateTile(b,o.pose,.17,0,null)
   }
   const delays=[0,0,0,0]
@@ -183,8 +184,9 @@ export function finishDraw(match,g,to){
   return tile===g.b.id?'take':'flower'
 }
 
-export function rackLayout(melds,n){
-  const widths=melds.map(m=>meldFaces(m).length*.034+.008)
+export function rackLayout(melds,n,flowerCount=0){
+  const flowerWidths=Array.from({length:flowerCount},()=>.034+.008)
+  const widths=flowerWidths.concat(melds.map(m=>meldFaces(m).length*.034+.008))
   const span=widths.reduce((s,v)=>s+v,0)
   let start=-(span+n*.034)/2
   const groups=widths.map(width=>{
@@ -192,5 +194,5 @@ export function rackLayout(melds,n){
     start+=width
     return first
   })
-  return {center:span/2,groups}
+  return {center:span/2,groups,flowerGroups:groups.slice(0,flowerCount),meldGroups:groups.slice(flowerCount)}
 }
