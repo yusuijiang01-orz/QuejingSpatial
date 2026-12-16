@@ -1,5 +1,6 @@
 const {test}=require('node:test'),assert=require('node:assert/strict'),vm=require('node:vm'),fs=require('node:fs')
 const {Hands}=require('../src/hands.js')
+const {overlapInfo,projectedRadius}=require('../src/tile-physics.js')
 const {estimate,focal}=require('../src/pose.js')
 const ray=(x,z)=>({o:[x,1,z],d:[0,-1,0]})
 function hand(x,z,side,closed=true,rot=0){
@@ -11,10 +12,11 @@ function hand(x,z,side,closed=true,rot=0){
 function settle(t){for(let k=0;k<55;k++)t.step(1/60)}
 function verify(t){
  for(const a of t.tiles){
-  assert.ok(a.y>=a.h-1e-5&&a.y<.65&&Math.abs(a.x)+a.w<=.41401&&Math.abs(a.z)+a.l<=.41401)
+  const rx=projectedRadius(a,1,0),rz=projectedRadius(a,0,1)
+  assert.ok(a.y>=a.h-1e-5&&a.y<.65&&Math.abs(a.x)+rx<=.41401&&Math.abs(a.z)+rz<=.41401)
   for(const b of t.tiles)if(b.n>a.n){
-   const v=Math.min(a.w+b.w-Math.abs(a.x-b.x),a.l+b.l-Math.abs(a.z-b.z),a.h+b.h-Math.abs(a.y-b.y))
-   assert.ok(v<.0001,'overlap '+a.n+' / '+b.n+' '+v)
+   const horizontal=overlapInfo(a,b),vertical=a.h+b.h-Math.abs(a.y-b.y)
+   assert.ok(!horizontal||horizontal.depth<.0001||vertical<.0001,'overlap '+a.n+' / '+b.n+' '+(horizontal?.depth??0))
   }
  }
 }

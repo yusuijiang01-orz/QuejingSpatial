@@ -11,6 +11,11 @@ import simd
     private let engine: JSContext
     private var tiles = [Entity]()
     private let vision = DispatchQueue(label: "org.lovenom.maji.vision", qos: .userInitiated)
+    private let softImpact = UIImpactFeedbackGenerator(style: .soft)
+    private let lightImpact = UIImpactFeedbackGenerator(style: .light)
+    private let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
+    private let rigidImpact = UIImpactFeedbackGenerator(style: .rigid)
+    private var lastHapticTime = -Double.infinity
     private var busy = false
     private var lastFrame = -Double.infinity
     private var lastTick = CACurrentMediaTime()
@@ -22,6 +27,48 @@ import simd
     @discardableResult
     private func run(_ name: String, _ args: [Any] = []) -> JSValue? {
         engine.objectForKeyedSubscript(name)?.call(withArguments: args)
+    }
+
+    private func prepareHaptics() {
+        softImpact.prepare()
+        lightImpact.prepare()
+        mediumImpact.prepare()
+        rigidImpact.prepare()
+    }
+
+    // The shared physics engine already emits grab / hit / drop events with
+    // normalized impact strength. Translate those events into native Taptic
+    // feedback without adding a second, competing interaction model.
+    private func emitHaptic(_ rawEvent: Any?, at time: Double) {
+        let event: [String: Any]
+        if let dictionary = rawEvent as? [String: Any] {
+            event = dictionary
+        } else if let dictionary = rawEvent as? NSDictionary,
+                  let bridged = dictionary as? [String: Any] {
+            event = bridged
+        } else {
+            return
+        }
+        guard let kind = event["kind"] as? String else { return }
+        let value = (event["intensity"] as? NSNumber)?.doubleValue ?? 0.5
+        let intensity = CGFloat(min(1, max(0.12, value)))
+        let interval = kind == "hit" ? 0.065 : 0.08
+        guard time - lastHapticTime >= interval else { return }
+
+        let generator: UIImpactFeedbackGenerator
+        switch kind {
+        case "grab":
+            generator = softImpact
+        case "hit":
+            generator = intensity < 0.30 ? lightImpact : (intensity < 0.70 ? mediumImpact : rigidImpact)
+        case "drop":
+            generator = intensity < 0.65 ? mediumImpact : rigidImpact
+        default:
+            return
+        }
+        generator.impactOccurred(intensity: intensity)
+        generator.prepare()
+        lastHapticTime = time
     }
 
     init?(anchor: AnchorEntity, model: Entity, height: Float, green: Bool, seated: Bool) {
@@ -36,9 +83,9 @@ import simd
         guard context.exception == nil, let state = run("frame",[0,0])?.toDictionary(),
               let rows = state["tiles"] as? [[NSNumber]], rows.count == 144 else { return nil }
         context.exceptionHandler = { [weak self] _, e in self?.onFailure?(e?.toString() ?? "牌桌运行异常") }
-        let white = SimpleMaterial(color:UIColor(red:1,green:0.98,blue:0.92,alpha:1),roughness:0.34,isMetallic:false)
+        let white = SimpleMaterial(color:UIColor(red:1,green:0.98,blue:0.92,alpha:1),roughness:0.27,isMetallic:false)
         let tint = green ? UIColor(red:0.05,green:0.48,blue:0.35,alpha:1) : UIColor(red:0.14,green:0.36,blue:0.77,alpha:1)
-        let back = SimpleMaterial(color:tint,roughness:0.28,isMetallic:false)
+        let back = SimpleMaterial(color:tint,roughness:0.31,isMetallic:false)
         let frontMesh = MeshResource.generateBox(size:[0.033,0.045,0.016],cornerRadius:0.0023)
         let rearMesh = MeshResource.generateBox(size:[0.03296,0.04496,0.0076],cornerRadius:0.0016)
         let printMesh = MeshResource.generatePlane(width:0.029,height:0.0405)
@@ -49,7 +96,7 @@ import simd
                 let rect = CGRect(x:((id-1)%8)*128,y:((id-1)/8)*192,width:128,height:192)
                 guard let image = sheet.cropping(to:rect),
                       let texture = try? TextureResource.generate(from:image,options:.init(semantic:.color)) else { return nil }
-                var ink = SimpleMaterial()
+                var ink = SimpleMaterial(color:.white,roughness:0.38,isMetallic:false)
                 ink.color = .init(tint:.white,texture:.init(texture))
                 let body = ModelEntity(mesh:frontMesh,materials:[white])
                 let rear = ModelEntity(mesh:rearMesh,materials:[back])
@@ -71,6 +118,7 @@ import simd
         root.position.y = height
         anchor.addChild(root)
         display(rows)
+        prepareHaptics()
     }
     private func display(_ rows: [[NSNumber]]) {
         guard rows.count == tiles.count else { return }
@@ -104,6 +152,7 @@ import simd
         if let state = run("frame",[min(time-lastTick,0.065),time])?.toDictionary(),
            let rows = state["tiles"] as? [[NSNumber]] {
             display(rows)
+            emitHaptic(state["sound"], at: time)
             let held = (state["held"] as? NSNumber)?.intValue ?? 0
             let hands = (state["hands"] as? NSNumber)?.intValue ?? 0
             let info = state["note"] as? String ?? ""

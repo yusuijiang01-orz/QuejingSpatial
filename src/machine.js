@@ -26,6 +26,13 @@ function box(g,m,w,h,d,r,x,y,z,rx=0,ry=0,rz=0){
   if(!cache.has(key))cache.set(key,r?mergeVertices(new RoundedBoxGeometry(w,h,d,1,r)):new T.BoxGeometry(w,h,d));
   return mesh(g,cache.get(key),m,x,y,z,rx,ry,rz);
 }
+const tileGeometryCache=new Map();
+function tileBox(g,m,w,h,d,r,x,y,z){
+  const key=[w,h,d,r].join('/');
+  if(!tileGeometryCache.has(key))
+    tileGeometryCache.set(key,mergeVertices(new RoundedBoxGeometry(w,h,d,4,r)));
+  return mesh(g,tileGeometryCache.get(key),m,x,y,z);
+}
 function cyl(g,m,r,h,y,x=0,z=0,n=64){
   return mesh(g,new T.CylinderGeometry(r,r,h,n),m,x,y,z);
 }
@@ -165,8 +172,8 @@ export function machine(live=false,scene="lake"){
     const a=group(g,'Tile',x,y,z,angle);
     // Local +Z points to the face. The polished back layer is separate.
     a.rotation.order='YXZ';a.rotation.x=side==='down'?PI/2:side==='up'?-PI/2:0;
-    box(a,porcelain,.033,.045,.016,.0024,0,0,.003);
-    box(a,blue,.03296,.04496,.0076,.0017,0,0,-.0072);
+    tileBox(a,porcelain,.033,.045,.016,.0024,0,0,.003);
+    tileBox(a,blue,.03296,.04496,.0076,.0017,0,0,-.0072);
     if(side!=='down')mesh(a,faceGeometry(id),face,0,0,.01104);
     tileIndex++;
   }

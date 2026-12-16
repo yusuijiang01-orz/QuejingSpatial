@@ -25,7 +25,16 @@ let grip=null,boardGame=null,wallHead=null,handSeen=0
 let matchPins=new Map(),matchPanelManual=false,spokenEvents=0,touchPush=null
 let anchor=null,lastFrame=-1,failed=false
 let rig,mode='practice',vision,loading,status='',points=[],ready=false,prev=0,lastMark=-1,lastScan=-1,seen=0
-let now=0,w,h,view,green=false,began=-2,nextTip=0,tip='',pending=false,wasReady=false,trackingLostAt=0
+let now=0,w,h,view,green=false,began=-2,nextTip=0,tip='',pending=false,wasReady=false,trackingLostAt=0,runtimeError=''
+function reportRuntimeError(error){
+  runtimeError=String(error?.message||error||'未知错误').slice(0,110)
+  console.error('雀境牌桌运行异常',error)
+  const state=$('state'),tipNode=$('tip')
+  if(state)state.textContent='牌桌运行异常'
+  if(tipNode)tipNode.textContent=runtimeError+' · 请刷新页面'
+}
+addEventListener('error',e=>reportRuntimeError(e.error||e.message))
+addEventListener('unhandledrejection',e=>reportRuntimeError(e.reason))
 function say(s,sec=2){tip=s;nextTip=performance.now()/1000+sec}
 function stop(){
   if(grip)releaseMatch(grip.key,false)
@@ -396,7 +405,13 @@ function scheduleMatchAI(delay=360){
   },delay)
 }
 function startLongyanMatch(){
-  if(!ready){$('mahjong-message').textContent='请先完成实景定位，或选择触屏练习模式。';return}
+  if(!ready&&mode==='practice'){applyView();ready=true}
+  if(!ready){
+    $('mahjong-message').textContent='牌桌尚未就绪。可先直接进入触屏练习，也可以完成实景定位后再开始。'
+    $('mahjong-practice').hidden=false
+    return
+  }
+  $('mahjong-practice').hidden=true
   sound.unlock()
   if(matchTimer)clearTimeout(matchTimer)
   lastTotal=0;lastDelta=0;spokenEvents=0
@@ -522,6 +537,8 @@ function dot(p,color,r){
   ctx.beginPath();ctx.arc(p.x,p.y,r,0,Math.PI*2);ctx.strokeStyle=color;ctx.lineWidth=2.5;ctx.stroke()
 }
 function hint(){
+  if(runtimeError)return
+  $('mahjong-practice').hidden=ready||matchMode
   document.body.classList.toggle('calibrating',!ready&&mode==='manual')
   const paused=start.open||$('guide').open
   if(matchMode&&match){
@@ -621,7 +638,11 @@ function frame(time){
     const held=game.grips.values().next().value?.group[0]
     if(held)game.handTargets[0]={pose:held}
   }
-  if(game.sound){sound.play(game.sound);game.sound=''}
+  if(game.sound){
+    const event=typeof game.sound==='string'?{kind:game.sound}:game.sound
+    sound.play(event.kind,event.intensity??1,event.pan??0)
+    game.sound=''
+  }
   if(ready){
     rig.hand.expire(game.tracks,now)
     rig.draw(game,dt,.055*(1-T.MathUtils.smoothstep(now-began,0,.8)),green)
@@ -717,6 +738,7 @@ $('mahjong-hide').onclick=()=>{
 $('mode-half').onclick=()=>{matchModeChoice='half';$('mode-half').setAttribute('aria-pressed','true');$('mode-full').setAttribute('aria-pressed','false')}
 $('mode-full').onclick=()=>{matchModeChoice='full';$('mode-full').setAttribute('aria-pressed','true');$('mode-half').setAttribute('aria-pressed','false')}
 $('mahjong-start').onclick=startLongyanMatch
+$('mahjong-practice').onclick=()=>enter('practice').then(()=>startLongyanMatch())
 $('mahjong-exit').onclick=exitLongyanMatch
 $('mahjong-win').onclick=()=>{
   if(!match)return

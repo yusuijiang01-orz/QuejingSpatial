@@ -1,6 +1,6 @@
 // Shared by Safari and JavaScriptCore. Metres in felt space, Y up, +Z toward East.
+import {projectedRadius,overlapInfo,rayBox,closestPoint,resolveContact} from './tile-physics.js'
 const clamp=(v,a,b)=>Math.max(a,Math.min(v,b)), edge=.414, eps=.00001
-const dist=(a,b)=>Math.hypot(a.x-b.x,a.y-b.y)
 export function at(r,y){
   const t=(y-r.o[1])/r.d[1]
   return t>0 && t<8 ? {x:r.o[0]+t*r.d[0],z:r.o[2]+t*r.d[2]} : null
@@ -10,14 +10,15 @@ function size(b){
   b.w=b.turn%2?(b.face===0?.011:.0225):.0165
   b.l=b.turn%2?.0165:(b.face===0?.011:.0225)
 }
-const over=(a,b)=>Math.abs(a.x-b.x)<a.w+b.w-eps && Math.abs(a.z-b.z)<a.l+b.l-eps
-const contact=(a,b)=>over(a,b)&&Math.abs(a.y-b.y)<a.h+b.h-eps
+const over=(a,b)=>!!overlapInfo(a,b)
 const limit=b=>{
-  b.x=clamp(b.x,b.w-edge,edge-b.w)
-  b.z=clamp(b.z,b.l-edge,edge-b.l)
+  const rx=projectedRadius(b,1,0),rz=projectedRadius(b,0,1)
+  b.x=clamp(b.x,rx-edge,edge-rx)
+  b.z=clamp(b.z,rz-edge,edge-rz)
 }
 export function floorHeight(b){
-  const r=Math.hypot(Math.max(0,Math.abs(b.x)-b.w),Math.max(0,Math.abs(b.z)-b.l))
+  const rx=projectedRadius(b,1,0),rz=projectedRadius(b,0,1)
+  const r=Math.hypot(Math.max(0,Math.abs(b.x)-rx),Math.max(0,Math.abs(b.z)-rz))
   return r<.039?.028:r<.08?.006:.0008
 }
 export function supportHeight(b,tiles,maxGap=Infinity){
@@ -28,17 +29,6 @@ export function supportHeight(b,tiles,maxGap=Infinity){
     if(gap>=-.04&&gap<=maxGap)height=Math.max(height,top)
   }
   return height
-}
-function rayBox(b,r,pad){
-  let lo=0,hi=8
-  for(let i=0;i<3;i++){
-    const x=[b.x,b.y,b.z][i]-r.o[i], h=[b.w,b.h,b.l][i]+pad, v=r.d[i]
-    if(Math.abs(v)<1e-7){if(Math.abs(x)>h)return Infinity;continue}
-    const a=(x-h)/v,c=(x+h)/v
-    lo=Math.max(lo,Math.min(a,c));hi=Math.min(hi,Math.max(a,c))
-    if(lo>hi)return Infinity
-  }
-  return lo
 }
 export class Table {
   constructor(){this.reset()}
@@ -56,6 +46,11 @@ export class Table {
         vx:0,vy:0,vz:0,yaw:0,omega:0,owner:null}
       size(b);this.tiles.push(b)
     }
+  }
+  soundEvent(kind,intensity=1,pan=0){
+    const current=this.sound
+    if(!current||typeof current!=='object'||intensity>=current.intensity)
+      this.sound={kind,intensity:clamp(intensity,.08,1),pan:clamp(pan,-1,1)}
   }
   // Free-play opening: 4 x (22 wall tiles + 13 standing + 1 discard).
   sit(){
@@ -114,7 +109,7 @@ export class Table {
     if(!p)return false
     for(const a of group){a.transition=null;a.owner=key;a.vx=a.vy=a.vz=0;a.omega=0}
     const g={order:++this.serial,group,x,z,initial:at(r,.0233),dx:x-p.x,dz:z-p.z,plane,vx:0,vz:0,tx:x,tz:z,height:.061}
-    this.grips.set(key,g);this.selected=group;this.count++;this.sound='grab'
+    this.grips.set(key,g);this.selected=group;this.count++;this.soundEvent('grab',.56,x/edge)
     this.note=group.length===4?'已抓四张':'已抓一张'
     this.layout(g,false)
     this.idle=false
@@ -166,11 +161,31 @@ export class Table {
       xMax=Math.min(xMax,edge-b.w-Math.abs(g.offsets[i].x))
       zMax=Math.min(zMax,edge-b.l-Math.abs(g.offsets[i].z))
     })
-    const dx=clamp(g.tx,-xMax,xMax)-g.x,dz=clamp(g.tz,-zMax,zMax)-g.z
-    const f=snap?1:Math.min(1-Math.exp(-dt*35),dt*2.8/(Math.hypot(dx,dz)||1))
-    g.x=clamp(g.x+f*dx,-xMax,xMax);g.z=clamp(g.z+f*dz,-zMax,zMax)
-    if(!snap){g.vx=.8*g.vx+.2*f*dx/dt;g.vz=.8*g.vz+.2*f*dz/dt}
-    let bottom=g.height
+    const tx=clamp(g.tx,-xMax,xMax),tz=clamp(g.tz,-zMax,zMax)
+    g.vx??=0;g.vz??=0;g.vy??=0;g.currentHeight??=g.height
+    if(snap){
+      g.x=tx;g.z=tz;g.vx=0;g.vz=0
+      g.currentHeight=g.height;g.vy=0
+    }else{
+      // A held tile follows the pinch through a critically damped spring.
+      // The short lag and bounded speed make it feel solid without wobbling.
+      const frequency=22,stiffness=frequency*frequency,damping=2*frequency
+      const ax=(tx-g.x)*stiffness-g.vx*damping
+      const az=(tz-g.z)*stiffness-g.vz*damping
+      const ay=(g.height-g.currentHeight)*stiffness-g.vy*damping
+      g.vx=clamp(g.vx+ax*dt,-1.15,1.15)
+      g.vz=clamp(g.vz+az*dt,-1.15,1.15)
+      g.vy=clamp(g.vy+ay*dt,-.65,.65)
+      g.x=clamp(g.x+g.vx*dt,-xMax,xMax)
+      g.z=clamp(g.z+g.vz*dt,-zMax,zMax)
+      g.currentHeight=clamp(g.currentHeight+g.vy*dt,.016,.21)
+      if(Math.abs(tx-g.x)<.00018&&Math.abs(g.vx)<.006){g.x=tx;g.vx=0}
+      if(Math.abs(tz-g.z)<.00018&&Math.abs(g.vz)<.006){g.z=tz;g.vz=0}
+      if(Math.abs(g.height-g.currentHeight)<.00018&&Math.abs(g.vy)<.006){
+        g.currentHeight=g.height;g.vy=0
+      }
+    }
+    let bottom=g.currentHeight
     g.group.forEach((b,i)=>{
       const o=g.offsets[i]
       b.x=g.x+o.x;b.z=g.z+o.z
@@ -233,6 +248,9 @@ export class Table {
   release(key,place=true){
     const g=this.grips.get(key)
     if(!g)return
+    // Preserve only a small part of the tile's spring velocity on release.
+    // This gives a natural settle, while the cap prevents an intentional throw.
+    const releaseVx=g.vx||0,releaseVz=g.vz||0
     this.selected=g.group
     if(place&&g.dock){
       const spot=this.rackSpace(g.group,g.rackX)
@@ -246,7 +264,7 @@ export class Table {
         this.note='已摆到面前'
       }else this.note='面前空间不足，点立牌重试'
     }else{
-      // A release has no lateral impulse. Stacking remains available outside the rack.
+      // Release never becomes a throw; only a small, damped residual drift is retained.
       const base=g.group[0]
       let best=.017,dx=0,dz=0
       for(const c of this.tiles)if(c.owner===null&&c.face!==0&&base.face!==0){
@@ -256,7 +274,14 @@ export class Table {
       g.tx=g.x+dx;g.tz=g.z+dz
     }
     this.carry(g,.01,true)
-    for(const b of g.group){b.owner=null;b.vx=b.vz=b.vy=0;b.omega=0}
+    for(const b of g.group){
+      b.owner=null
+      const releaseSpeed=Math.hypot(releaseVx,releaseVz)
+      const transfer=place&&!g.dock&&releaseSpeed>.015&&releaseSpeed<.28
+      b.vx=transfer?clamp(releaseVx*.12,-.035,.035):0
+      b.vz=transfer?clamp(releaseVz*.12,-.035,.035):0
+      b.vy=0;b.omega=0
+    }
     this.grips.delete(key);this.idle=false
   }
   // A moving fingertip or palm transfers momentum instead of teleporting tiles.
@@ -264,18 +289,24 @@ export class Table {
     if(!q||!p||p.y<-.015||p.y>.1)return
     const dx=p.x-q.x,dz=p.z-q.z,v=Math.hypot(dx,dz)
     if(v<.0015||v>.085)return
-    const speed=Math.min(.48,v*13)
+    // A gentle stroke should only nudge the tile; a firm sweep should
+    // transfer a clearly stronger impulse without turning into a flick.
+    const stroke=clamp((v-.0015)/.0835,0,1)
+    const speed=.018+.462*Math.pow(stroke,1.45)
     let touched=false
     for(const b of this.tiles){
       if(b.owner!==null||b.static||filter&&!filter(b)||Math.abs(b.y-p.y)>b.h+r)continue
       const x=b.x-p.x,z=b.z-p.z
-      if(Math.hypot(Math.max(0,Math.abs(x)-b.w),Math.max(0,Math.abs(z)-b.l))>r||x*dx+z*dz<0)continue
-      const influence=clamp(1-Math.hypot(x,z)/(r+Math.max(b.w,b.l)),.12,1)
+      if(x*dx+z*dz<0)continue
+      const nearest=closestPoint(b,p.x,p.z)
+      const distance=Math.hypot(nearest.x-p.x,nearest.z-p.z)
+      if(distance>r)continue
+      const influence=clamp(1-distance/(r+.002),.12,1)
       const impulseX=dx/v*speed*influence,impulseZ=dz/v*speed*influence
       b.vx=clamp(b.vx+impulseX,-.62,.62)
       b.vz=clamp(b.vz+impulseZ,-.62,.62)
-      // An off-centre fingertip sweep gives the tile a small, damped spin.
-      const leverX=p.x-b.x,leverZ=p.z-b.z
+      // Apply the fingertip impulse at the nearest point on the rotated tile.
+      const leverX=nearest.x-b.x,leverZ=nearest.z-b.z
       b.omega=clamp((b.omega||0)+(leverZ*impulseX-leverX*impulseZ)*1600,-8,8)
       touched=true
     }
@@ -303,43 +334,31 @@ export class Table {
         b.x+=b.vx*dt;b.z+=b.vz*dt;limit(b)
         let support=floorHeight(b)
         for(const c of sorted){
-          if(c===b||!over(b,c))continue
+          if(c===b)continue
+          const hit=overlapInfo(b,c)
+          if(!hit)continue
           if(c.y+c.h<=lastY-b.h+.001){
             support=Math.max(support,c.y+c.h)
-          }else if(contact(b,c)){
-            const dx=b.x-c.x,dz=b.z-c.z
-            const sx=b.w+c.w-Math.abs(dx),sz=b.l+c.l-Math.abs(dz)
-            const fixed=c.owner!==null||c.static
-            if(sx<sz){
-              const nx=Math.sign(dx||1)
-              b.x+=nx*sx
-              const relative=(b.vx-c.vx)*nx
-              if(relative<0){
-                const impulse=-(1+.16)*relative/(fixed?1:2)
-                b.vx+=impulse*nx
-                if(!fixed)c.vx-=impulse*nx
-                const friction=clamp(-(b.vz-c.vz)*.08,-Math.abs(impulse)*.22,Math.abs(impulse)*.22)
-                b.vz+=friction;if(!fixed)c.vz-=friction
-              }else b.vx*=-.13
-            }else{
-              const nz=Math.sign(dz||1)
-              b.z+=nz*sz
-              const relative=(b.vz-c.vz)*nz
-              if(relative<0){
-                const impulse=-(1+.16)*relative/(fixed?1:2)
-                b.vz+=impulse*nz
-                if(!fixed)c.vz-=impulse*nz
-                const friction=clamp(-(b.vx-c.vx)*.08,-Math.abs(impulse)*.22,Math.abs(impulse)*.22)
-                b.vx+=friction;if(!fixed)c.vx-=friction
-              }else b.vz*=-.13
+          }else if(Math.abs(b.y-c.y)<b.h+c.h-eps){
+            const result=resolveContact(b,c,hit)
+            limit(b)
+            if(c.owner===null&&!c.static)limit(c)
+            if(result.impulse>.003){
+              const intensity=clamp(result.impulse*1.7,.12,1)
+              const pan=clamp((b.x+c.x)/(2*edge),-1,1)
+              this.soundEvent('hit',intensity,pan)
             }
-            limit(b);this.sound='hit'
           }
         }
         b.vy=Math.max(-2,b.vy-9.81*dt);b.y+=b.vy*dt
         if(b.y<=support+b.h){
-          if(b.vy<-.32)this.sound=support>.01?'hit':'drop'
-          b.y=support+b.h;b.vy=0
+          if(b.vy<-.32){
+            const impactSpeed=-b.vy
+            this.soundEvent(support>.01?'hit':'drop',clamp((impactSpeed-.32)*.58,.12,1),b.x/edge)
+            // Felt suppresses most rebound; retain only a tiny, quickly dying lift.
+            b.vy=impactSpeed>.65?Math.min(.16,impactSpeed*.075):0
+          }else if(b.vy<0)b.vy=0
+          b.y=support+b.h
           const damp=Math.exp(-dt*16)
           b.vx*=damp;b.vz*=damp
           if(Math.hypot(b.vx,b.vz)<.007)b.vx=b.vz=0
