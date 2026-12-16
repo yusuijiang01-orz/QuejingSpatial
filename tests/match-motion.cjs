@@ -170,3 +170,14 @@ test('winning concealed hand animates from standing to face-up on the table',()=
   advanceTile(tile,.2)
   assert.equal(tile.flight,null)
 })
+
+test('discard spin survives a game-state sync without losing its angular velocity',()=>{
+  const {animateChanges}=require('../src/match-motion.js')
+  const tile={n:0,id:7,x:0,y:.0118,z:.14,face:-1,turn:0,w:.0165,l:.0225,h:.011}
+  const old=[{n:0,id:7,zone:'discard',seat:0,slot:0,x:0,y:.0118,z:.14,
+    yaw:.42,omega:1.8,pose:{x:0,y:.0118,z:.14,face:-1,turn:0,yaw:.42}}]
+  const meta=new Map([[0,{zone:'discard',seat:0,slot:0}]])
+  animateChanges(old,[tile],meta)
+  assert.equal(tile.yaw,.42)
+  assert.equal(tile.omega,1.8)
+})
