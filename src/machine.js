@@ -132,6 +132,7 @@ export function machine(live=false,scene="lake"){
     porcelain=surface('Porcelain',0xfffbeb,.3),ink=surface('Indigo',0x14213b),
     red=surface('Vermilion',0xce3428,.26),felt=surface('Wool',0xffffff,.98,0,paint(1024,1024,(c,w,h)=>fabric(c,w,h,scene))),
     face=makeFaces(),lens=surface('Lens',0xb3e6ff,.12,.05);
+  felt.bumpMap=felt.map;felt.bumpScale=.00012;felt.roughness=.97;
   lens.transparent=true;lens.opacity=.19;lens.depthWrite=false;
   // Four actual apertures through the playing surface, with recessed sidewalls.
   const deck=new T.Shape();
