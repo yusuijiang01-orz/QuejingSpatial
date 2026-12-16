@@ -198,6 +198,7 @@ function isSingleTour(hand, winningTile, goldFaces) {
 
 export function analyzeWin(hand, options = {}) {
   const mode = normalizeMode(options.mode || 'half');
+  const meldCount = Math.max(0, Math.min(4, Number.isInteger(options.meldCount) ? options.meldCount : 0));
   const goldFaces = options.goldFaces || [];
   const goldCount = countGold(hand, goldFaces, mode);
   const rules = MODE_RULES[mode];
@@ -208,13 +209,14 @@ export function analyzeWin(hand, options = {}) {
   if (rules.goldDrawRange && goldCount >= rules.goldDrawRange[0] && goldCount <= rules.goldDrawRange[1]) {
     return { win: true, kind: 'gold-draw', goldCount, tourLevel: 0 };
   }
-  if (hand.length !== 14) return { win: false, reason: '和牌手牌必须为14张（特殊金倒除外）', goldCount };
+  const expectedLength = 14 - 3 * meldCount;
+  if (hand.length !== expectedLength) return { win: false, reason: '和牌手牌张数与副露数量不符', goldCount, expectedLength };
 
   const split = handCounts(hand, goldFaces);
   if (!split) return { win: false, reason: '手牌包含花牌或无效牌', goldCount };
   let pattern = '';
-  if (canThirteenOrphans(split.counts, split.jokers)) pattern = 'thirteen-orphans';
-  else if (canSevenPairs(split.counts, split.jokers)) pattern = 'seven-pairs';
+  if (meldCount === 0 && canThirteenOrphans(split.counts, split.jokers)) pattern = 'thirteen-orphans';
+  else if (meldCount === 0 && canSevenPairs(split.counts, split.jokers)) pattern = 'seven-pairs';
   else if (canStandard(split.counts, split.jokers)) pattern = 'standard';
   if (!pattern) return { win: false, reason: '未满足龙岩麻将和牌牌型', goldCount };
 
@@ -241,7 +243,7 @@ export function scoreMultiplier(result, scoring = {}) {
     const table = scoring.goldDrawMultipliers || {};
     return table[result.goldCount] ?? null;
   }
-  if (kind === 'rob-kong') return scoring.robKongMultiplier ?? null;
+  if (kind === 'rob-kong') return scoring.robKongMultiplier ?? scoring.selfDrawMultiplier ?? 2;
   if (kind === 'thirteen-orphans') return 10;
   if (kind === 'seven-pairs') return [3, 6, 12, 24][level];
   if (kind === 'single-tour' || kind === 'standard') return [2, 5, 10, 20][level];
@@ -315,7 +317,7 @@ export class LongyanGame {
 
   reset() {
     this.players = Array.from({ length: 4 }, (_, seat) => ({
-      seat, hand: [], flowers: [], melds: [], discards: [], score: 0
+      seat, hand: [], flowers: [], melds: [], discards: [], score: 0, tourLevel: 0
     }));
     this.wall = [];
     this.goldIndicators = [];
@@ -451,13 +453,13 @@ export class LongyanGame {
   canRon() { return false; }
 
   availableClaims() {
-    if (this.mode !== 'half' || this.phase !== 'claim' || !this.lastDiscard) return [];
+    if (this.mode !== 'half' || this.phase !== 'claim' || !this.lastDiscard || this.isWild(this.lastDiscard.tile)) return [];
     const { player: discarder, tile } = this.lastDiscard;
     const claims = [];
     for (let seat = 0; seat < 4; seat++) {
       if (seat === discarder) continue;
       const count = this.players[seat].hand.filter(t => t === tile).length;
-      if (count >= 2) claims.push({ player: seat, pong: true, kong: count >= 3 });
+      if (count >= 2 && !this.isWild(tile)) claims.push({ player: seat, pong: true, kong: count >= 3 });
     }
     return claims;
   }
@@ -590,7 +592,8 @@ export class LongyanGame {
     for (let seat = 0; seat < 4; seat++) {
       if (seat === declarer) continue;
       const win = analyzeWin([...this.players[seat].hand, tile], {
-        mode: this.mode, goldFaces: this.goldFaces, winningTile: tile, winMethod: 'rob-kong'
+        mode: this.mode, goldFaces: this.goldFaces, meldCount: this.players[seat].melds.length,
+        winningTile: tile, winMethod: 'rob-kong'
       });
       if (win.win) eligible.push({ player: seat, win });
     }
@@ -628,9 +631,9 @@ export class LongyanGame {
   declareSelfDraw(player = this.turn, tourLevel = 0) {
     if (this.phase !== 'discard' || player !== this.turn) return false;
     const win = analyzeWin(this.players[player].hand, {
-      mode: this.mode, goldFaces: this.goldFaces,
+      mode: this.mode, goldFaces: this.goldFaces, meldCount: this.players[player].melds.length,
       winningTile: this.lastDraw?.player === player ? this.lastDraw.tile : null,
-      winMethod: 'self-draw', tourLevel
+      winMethod: 'self-draw', tourLevel: Math.max(tourLevel, this.players[player].tourLevel || 0)
     });
     if (!win.win) return false;
     this.winner = player;
@@ -641,6 +644,7 @@ export class LongyanGame {
   }
 
   settleCurrentWin() {
+    if (this.winSettlement) return this.winSettlement;
     if (this.phase !== 'finished' || this.winner == null || !this.winResult) return false;
     const settlement = settleWin({
       winner: this.winner, dealer: this.dealer, win: this.winResult,
@@ -665,7 +669,7 @@ export class LongyanGame {
       players: this.players.map(p => ({
         seat: p.seat, hand: p.hand.slice(), flowers: p.flowers.slice(),
         flowerKongs: p.flowerKongs || 0, melds: p.melds.map(m => ({ ...m })),
-        discards: p.discards.slice(), score: p.score
+        discards: p.discards.slice(), score: p.score, tourLevel: p.tourLevel || 0
       })),
       lastDraw: this.lastDraw && { ...this.lastDraw },
       lastDiscard: this.lastDiscard && { ...this.lastDiscard },
