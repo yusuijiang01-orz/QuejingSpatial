@@ -23,7 +23,7 @@ export function floorHeight(b){
 export function supportHeight(b,tiles,maxGap=Infinity){
   let height=floorHeight(b)
   for(const c of tiles){
-    if(c===b||c.owner!==null||c.y>=b.y||!over(b,c))continue
+    if(c===b||b.n!=null&&c.n===b.n||c.owner!==null||c.y>=b.y||!over(b,c))continue
     const top=c.y+c.h,gap=b.y-b.h-top
     if(gap>=-.04&&gap<=maxGap)height=Math.max(height,top)
   }
