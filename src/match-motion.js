@@ -90,7 +90,7 @@ export function animateChanges(old,tiles,meta,held,insertion=-1){
       const from=o.pose||{x:o.x,y:o.y,z:o.z,face:o.face??b.face,turn:o.turn??b.turn}
       if(from.face!==b.face||from.turn!==b.turn)animateTile(b,from,.28,.004,null)
       else if(o.flight){b.flight=o.flight;b.motionPose=o.pose}
-    }else animateTile(b,o.pose,.17,0,null)
+    }else animateTile(b,o.pose||{x:o.x,y:o.y,z:o.z,face:o.face??b.face,turn:o.turn??b.turn},.17,0,null)
   }
   const delays=[0,0,0,0]
   for(const b of waiting){
