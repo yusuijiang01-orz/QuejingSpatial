@@ -266,6 +266,8 @@ export class LongyanMatch {
     }
 
     let tile = chooseAIDiscard(player.hand, this.game.goldFaces, this.rng);
+    const tourTiles = player.hand.filter(t => this.game.canDiscardWildForTour(seat, t));
+    if (tourTiles.length && this.rng() < (player.tourLevel ? .72 : .2)) tile = tourTiles[0];
     if (tile == null) return 'idle';
     const hasNatural = player.hand.some(t => !isWildTile(t, this.game.goldFaces));
     const old = this.game.allowDiscardWild;
