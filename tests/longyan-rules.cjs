@@ -42,7 +42,7 @@ test('half-auto three gold and full-auto 4–6 gold threshold',()=>{
 
 test('single tour and scoring ladder',()=>{
   const hand=[1,2,3, 10,11,12, 19,20,21, 28,28,28, 7,9]
-  const win=R.analyzeWin(hand,{goldFaces:[9],winningTile:9,winMethod:'self-draw'})
+  const win=R.analyzeWin(hand,{goldFaces:[9],winningTile:7,winMethod:'self-draw'})
   assert.equal(win.kind,'single-tour')
   assert.equal(R.scoreMultiplier(win),5)
   assert.equal(R.scoreMultiplier({win:true,kind:'seven-pairs',tourLevel:3}),24)
