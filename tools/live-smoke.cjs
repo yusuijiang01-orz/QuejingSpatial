@@ -40,6 +40,8 @@ async function waitForServer(url, child) {
 
     await page.goto('http://127.0.0.1:8765/?live', { waitUntil: 'domcontentloaded' });
     await page.locator('#start').waitFor({ state: 'visible' });
+    assert.equal(await page.locator('#mahjong-practice').count(), 1,
+      'the generated live route must include the one-tap practice recovery button');
     await page.locator('#practice').click();
 
     await page.waitForFunction(
