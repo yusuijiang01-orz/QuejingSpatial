@@ -1,0 +1,19 @@
+# 依赖
+node_modules/
+npm-debug.log*
+
+# 本机与系统文件
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# 隧道/本机配置与凭据
+.cloudflared/
+*.pem
+*.key
+.env
+.env.local
+
+# 预览与构建中间产物
+*.log
+dist/

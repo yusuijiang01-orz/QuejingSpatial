@@ -1,0 +1,74 @@
+import {handLayer} from './handLayer.js'
+import * as T from 'three'
+import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
+import {machine,TOP} from './machine.js'
+export function sceneFor(canvas){
+  const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.018,10)
+  const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})
+  renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+  const table=machine(true)
+  table.root.position.y=-TOP;table.base.visible=false;scene.add(table.root)
+  scene.add(new T.HemisphereLight(0xfffaff,0xb2d4ff,1.82))
+  const sun=new T.DirectionalLight(0xfff4df,2.08)
+  sun.position.set(-.4,1,.32);scene.add(sun)
+  const batch=(geo,mat,n=144)=>{
+    const o=new T.InstancedMesh(geo,mat,n)
+    o.frustumCulled=false;scene.add(o);return o
+  }
+  const ivory=batch(new RoundedBoxGeometry(.033,.045,.016,1,.0024),table.porcelain)
+  const back=batch(new RoundedBoxGeometry(.03296,.04496,.0076,1,.0017),table.blue)
+  const faces=new T.PlaneGeometry(.029,.0405)
+  const shift=new T.InstancedBufferAttribute(new Float32Array(288),2)
+  faces.setAttribute('shift',shift)
+  table.face.onBeforeCompile=s=>{
+    s.vertexShader='attribute vec2 shift;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvMapUv=(vMapUv+shift)/vec2(8.,6.);')
+  }
+  const print=batch(faces,table.face)
+  const shade=document.createElement('canvas');shade.width=shade.height=64
+  const ctx=shade.getContext('2d');ctx.filter='blur(5px)';ctx.fillRect(9,9,46,46)
+  const shadows=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,opacity:.38,depthWrite:false}))
+  const obj=new T.Object3D(),m=new T.Matrix4(),tmp=new T.Matrix4()
+  const border=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1,1,1)),new T.LineBasicMaterial({color:0xffdf77}))
+  const outlines=[border,border.clone(),border.clone(),border.clone()]
+  scene.add(...outlines)
+  let last=0
+  function draw(game,dt,rise,green){
+    table.blue.color.set(green?0x137964:0x2859b4)
+    for(const b of game.tiles){
+      const i=b.n
+      const pose=game.visual(b,dt)
+      obj.position.set(pose.x,pose.y-rise,pose.z)
+      obj.rotation.set(pose.face*Math.PI/2,pose.turn*Math.PI/2,0,'YXZ')
+      obj.scale.setScalar(1);obj.updateMatrix()
+      for(const [o,d] of [[ivory,.003],[back,-.0072],[print,.01105]]){
+        o.setMatrixAt(i,m.multiplyMatrices(obj.matrix,tmp.makeTranslation(0,0,d)))
+      }
+      shift.setXY(i,(b.id-1)%8,5-Math.floor((b.id-1)/8))
+      const high=b.y-b.h
+      obj.position.set(b.x+.002+high*.13,.001,b.z+.001-high*.09)
+      obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(b.w*2.9+high*.15,b.l*2.9+high*.15,1)
+      obj.updateMatrix();shadows.setMatrixAt(i,obj.matrix)
+    }
+    for(const o of [ivory,back,print,shadows])o.instanceMatrix.needsUpdate=true
+    shift.needsUpdate=true
+    for(const g of table.slots)g.position.y=TOP-rise
+    outlines.forEach((line,i)=>{
+      const b=game.selected[i]
+      line.visible=!!b&&b.owner===null&&rise===0
+      if(b){line.position.set(b.x,b.y,b.z);line.scale.set(2*b.w+.001,2*b.h+.001,2*b.l+.001)}
+    })
+    if(last>0){
+      last=Math.max(0,last-dt)
+      table.dice.forEach((d,i)=>{d.rotation.set(last*last*23+d.userData.x,i*.7,last*last*18+d.userData.z,'YXZ')})
+    }
+    renderer.render(scene,camera)
+  }
+  function roll(){
+    last=.84
+    table.dice.forEach(d=>{
+      const [x,z]=[[0,0],[1,0],[2,0],[3,0],[0,1],[0,-1]][Math.floor(Math.random()*6)]
+      d.userData.x=x*Math.PI/2;d.userData.z=z*Math.PI/2
+    })
+  }
+  return {camera,renderer,draw,roll,hand:handLayer(scene,camera)}
+}

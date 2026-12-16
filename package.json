@@ -1,0 +1,19 @@
+{
+  "name": "quejing-spatial",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node tools/build.cjs",
+    "start": "node preview.cjs",
+    "test": "node --test tests/*.cjs"
+  },
+  "dependencies": {
+    "js-aruco2": "^2.0.0",
+    "jsfeat": "^0.0.8",
+    "three": "0.180.0"
+  },
+  "devDependencies": {
+    "esbuild": "0.25.9",
+    "playwright-core": "1.51.1"
+  }
+}
