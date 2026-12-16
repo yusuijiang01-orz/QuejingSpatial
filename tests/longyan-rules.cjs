@@ -136,3 +136,13 @@ test('a player is never locked out when every concealed tile is a wildcard',()=>
   assert.equal(game.discard(0,9),true)
   assert.equal(game.players[0].hand.length,13)
 })
+
+test('initial flower replacement emits a voice-callable flower event',()=>{
+  const game=new R.LongyanGame()
+  const player=game.players[0]
+  player.hand=[35,1]
+  game.wall=[7]
+  game.replaceInitialFlowers(player)
+  assert.deepEqual(player.flowers,[35])
+  assert.ok(game.events.some(e=>e.type==='flower'&&e.tile===35&&e.source==='initial'))
+})
