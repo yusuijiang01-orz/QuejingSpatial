@@ -542,6 +542,8 @@ export class LongyanGame {
     if (!this.availableClaims().some(c => c.player === player && c.pong)) return false;
     const { tile, player: from } = this.lastDiscard;
     if (!removeCopies(this.players[player].hand, tile, 2)) return false;
+    const pile = this.players[from].discards;
+    if (pile[pile.length - 1] === tile) pile.pop();
     this.players[player].melds.push({ type: 'pong', tile, from, concealed: false });
     this.lastDiscard = null;
     this.lastDraw = null;
@@ -556,6 +558,8 @@ export class LongyanGame {
     if (!this.availableClaims().some(c => c.player === player && c.kong)) return false;
     const { tile, player: from } = this.lastDiscard;
     if (!removeCopies(this.players[player].hand, tile, 3)) return false;
+    const pile = this.players[from].discards;
+    if (pile[pile.length - 1] === tile) pile.pop();
     this.players[player].melds.push({ type: 'kong', tile, from, concealed: false, added: false });
     this.lastDiscard = null;
     this.turn = player;
