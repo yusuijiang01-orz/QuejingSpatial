@@ -142,3 +142,18 @@ test('a tile landing on felt gets a tiny damped rebound and a landing sound',()=
   assert.ok(b.vy>0&&b.vy<=.16,'the rebound should be subtle, not a bounce')
   assert.equal(table.sound.kind,'drop')
 })
+
+
+test('lifting a held tile has a brief vertical weight before it reaches the fingers',()=>{
+  const table=new Table()
+  const b=tile(0,0,.0118,.16,{owner:3})
+  table.tiles=[b]
+  const grip={group:[b],x:0,z:.16,tx:0,tz:.16,height:.12,currentHeight:.05,
+    vx:0,vy:0,vz:0,offsets:[{x:0,y:0,z:0}]}
+  table.carry(grip,1/60)
+  assert.ok(grip.currentHeight>.05&&grip.currentHeight<grip.height,
+    'the tile should lift with a small, controlled lag')
+  for(let i=0;i<120;i++)table.carry(grip,1/60)
+  assert.ok(Math.abs(grip.currentHeight-grip.height)<.001,
+    'the tile should settle at the intended lift height')
+})
