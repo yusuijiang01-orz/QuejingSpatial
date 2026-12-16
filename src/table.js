@@ -294,58 +294,54 @@ export class Table {
       const sorted=this.tiles.slice().sort((a,b)=>a.y-b.y)
       for(const b of sorted){
         if(b.owner!==null||b.static)continue
-        b.vy=Math.max(-2,b.vy-9.81*dt)
-        b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt
-        limit(b)
-      }
-
-      // Solve tile-to-tile contacts as pairs so a pushed tile transfers momentum
-      // to its neighbour instead of simply bouncing away from a stationary wall.
-      for(let pass=0;pass<3;pass++)for(let i=0;i<sorted.length;i++){
-        const a=sorted[i],fixedA=a.owner!==null||a.static
-        for(let j=i+1;j<sorted.length;j++){
-          const b=sorted[j],fixedB=b.owner!==null||b.static
-          if(fixedA&&fixedB||!contact(a,b)||!over(a,b))continue
-          const dx=a.x-b.x,dz=a.z-b.z
-          const sx=a.w+b.w-Math.abs(dx),sz=a.l+b.l-Math.abs(dz)
-          if(sx<=0||sz<=0)continue
-          const nx=sx<sz?Math.sign(dx||1):0,nz=sx<sz?0:Math.sign(dz||1)
-          const penetration=Math.min(sx,sz)+.00002
-          const invA=fixedA?0:1,invB=fixedB?0:1,total=invA+invB
-          a.x+=nx*penetration*invA/total;a.z+=nz*penetration*invA/total
-          b.x-=nx*penetration*invB/total;b.z-=nz*penetration*invB/total
-          if(invA)limit(a);if(invB)limit(b)
-          const relative=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz
-          if(relative<0){
-            const impulse=-(1+.16)*relative/total
-            a.vx+=impulse*nx*invA;a.vz+=impulse*nz*invA
-            b.vx-=impulse*nx*invB;b.vz-=impulse*nz*invB
-            const tx=-nz,tz=nx
-            const tangent=(a.vx-b.vx)*tx+(a.vz-b.vz)*tz
-            const friction=clamp(-tangent*.08,-impulse*.22,impulse*.22)
-            a.vx+=friction*tx*invA;a.vz+=friction*tz*invA
-            b.vx-=friction*tx*invB;b.vz-=friction*tz*invB
-            if(impulse>.055)this.sound='hit'
+        const lastY=b.y
+        b.x+=b.vx*dt;b.z+=b.vz*dt;limit(b)
+        let support=floorHeight(b)
+        for(const c of sorted){
+          if(c===b||!over(b,c))continue
+          if(c.y+c.h<=lastY-b.h+.001){
+            support=Math.max(support,c.y+c.h)
+          }else if(contact(b,c)){
+            const dx=b.x-c.x,dz=b.z-c.z
+            const sx=b.w+c.w-Math.abs(dx),sz=b.l+c.l-Math.abs(dz)
+            const fixed=c.owner!==null||c.static
+            if(sx<sz){
+              const nx=Math.sign(dx||1)
+              b.x+=nx*sx
+              const relative=(b.vx-c.vx)*nx
+              if(relative<0){
+                const impulse=-(1+.16)*relative/(fixed?1:2)
+                b.vx+=impulse*nx
+                if(!fixed)c.vx-=impulse*nx
+                const friction=clamp(-(b.vz-c.vz)*.08,-Math.abs(impulse)*.22,Math.abs(impulse)*.22)
+                b.vz+=friction;if(!fixed)c.vz-=friction
+              }else b.vx*=-.13
+            }else{
+              const nz=Math.sign(dz||1)
+              b.z+=nz*sz
+              const relative=(b.vz-c.vz)*nz
+              if(relative<0){
+                const impulse=-(1+.16)*relative/(fixed?1:2)
+                b.vz+=impulse*nz
+                if(!fixed)c.vz-=impulse*nz
+                const friction=clamp(-(b.vx-c.vx)*.08,-Math.abs(impulse)*.22,Math.abs(impulse)*.22)
+                b.vx+=friction;if(!fixed)c.vx-=friction
+              }else b.vz*=-.13
+            }
+            limit(b);this.sound='hit'
           }
         }
-      }
-
-      let moving=false
-      for(const b of sorted){
-        if(b.owner!==null||b.static)continue
-        const support=supportHeight(b,this.tiles)
-        if(b.y-b.h<=support+.0002){
+        b.vy=Math.max(-2,b.vy-9.81*dt);b.y+=b.vy*dt
+        if(b.y<=support+b.h){
           if(b.vy<-.32)this.sound=support>.01?'hit':'drop'
           b.y=support+b.h;b.vy=0
-          const damp=Math.exp(-dt*7.2)
+          const damp=Math.exp(-dt*16)
           b.vx*=damp;b.vz*=damp
-          if(Math.hypot(b.vx,b.vz)<.004)b.vx=b.vz=0
-        }else{
-          const airDamp=Math.exp(-dt*.65)
-          b.vx*=airDamp;b.vz*=airDamp
+          if(Math.hypot(b.vx,b.vz)<.007)b.vx=b.vz=0
         }
-        if(Math.abs(b.vx)+Math.abs(b.vy)+Math.abs(b.vz)>.001)moving=true
       }
+      const moving=sorted.some(b=>b.owner===null&&!b.static&&
+        (Math.abs(b.vx)+Math.abs(b.vy)+Math.abs(b.vz)>.001))
       this.idle=!moving&&!this.grips.size
     }
   }
