@@ -281,16 +281,18 @@ function refreshMatchUI(){
 }
 function scheduleMatchAI(delay=360){
   if(matchTimer)clearTimeout(matchTimer)
-  if(!matchMode||!match||match.game.phase==='finished'||match.pendingPrompt)return
+  if(!ready||start.open||$('guide').open||!matchMode||!match||match.game.phase==='finished'||match.pendingPrompt)return
   if(['draw','discard'].includes(match.game.phase)&&match.game.turn===match.humanSeat)return
   matchTimer=setTimeout(()=>{
-    if(!matchMode||!match)return
+    matchTimer=null
+    if(!ready||start.open||$('guide').open||!matchMode||!match)return
     const action=match.stepAI()
     syncMatchToTable();refreshMatchUI()
     if(action!=='human-input'&&match.game.phase!=='finished'&&!match.pendingPrompt)scheduleMatchAI(action==='ai-draw'?520:360)
   },delay)
 }
 function startLongyanMatch(){
+  if(!ready){$('mahjong-message').textContent='请先完成实景定位，或选择触屏练习模式。';return}
   if(matchTimer)clearTimeout(matchTimer)
   matchMode=true;match=new LongyanMatch({mode:matchModeChoice,humanSeat:0});match.start()
   stop();began=now;document.body.classList.add('mahjong-playing')
@@ -398,7 +400,10 @@ function frame(time){
     rig.draw(game,dt,.055*(1-T.MathUtils.smoothstep(now-began,0,.8)),green)
   }else if(wasReady)rig.renderer.clear()
   wasReady=ready
-  hint();requestAnimationFrame(frame)
+  hint()
+  if(matchMode&&match&&ready&&!matchTimer&&!match.pendingPrompt&&match.game.phase!=='finished'&&
+     (!['draw','discard'].includes(match.game.phase)||match.game.turn!==match.humanSeat))scheduleMatchAI(260)
+  requestAnimationFrame(frame)
 }
 function calibrate(p){
   if(anchor||!view)return
@@ -444,6 +449,8 @@ canvas.onpointerup=canvas.onlostpointercapture=canvas.onpointercancel=release
 $('setup').onclick=()=>{stop();start.showModal()}
 $('help').onclick=()=>{stop();$('guide').showModal()}
 $('back').onclick=()=>$('guide').close()
+$('guide').addEventListener('close',()=>scheduleMatchAI(260))
+$('start').addEventListener('close',()=>scheduleMatchAI(260))
 $('perspective').onclick=()=>{
   if(!ready||mode!=='practice')return
   stop()
