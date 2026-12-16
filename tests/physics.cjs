@@ -137,7 +137,7 @@ test('a released tile keeps only a small capped amount of hand momentum',()=>{
 test('a tile landing on felt gets a tiny damped rebound and a landing sound',()=>{
   const table=new Table(),b=tile(0,0,.012,.16,{vy:-1})
   table.tiles=[b];table.idle=false
-  table.step(1/60)
+  table.step(.008)
   assert.ok(Math.abs(b.y-(.0008+b.h))<1e-6,'the tile should settle at the felt surface')
   assert.ok(b.vy>0&&b.vy<=.16,'the rebound should be subtle, not a bounce')
   assert.equal(table.sound.kind,'drop')
