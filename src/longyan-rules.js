@@ -401,7 +401,10 @@ export class LongyanGame {
         this.players[this.dealer].flowerKongs = Math.floor(this.players[this.dealer].flowers.length / 4);
         continue;
       }
-      if (this.mode === 'full' && this.goldIndicators.includes(tile)) continue;
+      if (this.mode === 'full' && this.goldIndicators.includes(tile)) {
+        this.wall.unshift(tile);
+        continue;
+      }
       this.goldIndicators.push(tile);
     }
     this.goldFaces = this.goldIndicators.slice();
@@ -452,7 +455,9 @@ export class LongyanGame {
     const winner = this.players[player];
     if (claim.kind === 'rob-gold') {
       if (claim.discardTile != null && !removeCopies(winner.hand, claim.discardTile, 1)) return false;
-      winner.hand.push(this.goldIndicators[0]);
+      const indicator = this.goldIndicators.shift();
+      if (indicator == null) return false;
+      winner.hand.push(indicator);
     }
     this.winner = player;
     this.winResult = claim.kind === 'heavenly'
