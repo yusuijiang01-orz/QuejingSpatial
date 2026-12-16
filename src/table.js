@@ -267,7 +267,7 @@ export class Table {
     const speed=Math.min(.48,v*13)
     let touched=false
     for(const b of this.tiles){
-      if(b.owner!==null||filter&&!filter(b)||Math.abs(b.y-p.y)>b.h+r)continue
+      if(b.owner!==null||b.static||filter&&!filter(b)||Math.abs(b.y-p.y)>b.h+r)continue
       const x=b.x-p.x,z=b.z-p.z
       if(Math.hypot(Math.max(0,Math.abs(x)-b.w),Math.max(0,Math.abs(z)-b.l))>r||x*dx+z*dz<0)continue
       const influence=clamp(1-Math.hypot(x,z)/(r+Math.max(b.w,b.l)),.12,1)
@@ -293,7 +293,7 @@ export class Table {
       for(const g of this.grips.values())this.carry(g,dt)
       const sorted=this.tiles.slice().sort((a,b)=>a.y-b.y)
       for(const b of sorted){
-        if(b.owner!==null)continue
+        if(b.owner!==null||b.static)continue
         b.vy=Math.max(-2,b.vy-9.81*dt)
         b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt
         limit(b)
@@ -302,29 +302,29 @@ export class Table {
       // Solve tile-to-tile contacts as pairs so a pushed tile transfers momentum
       // to its neighbour instead of simply bouncing away from a stationary wall.
       for(let pass=0;pass<3;pass++)for(let i=0;i<sorted.length;i++){
-        const a=sorted[i]
-        if(a.owner!==null)continue
+        const a=sorted[i],fixedA=a.owner!==null||a.static
         for(let j=i+1;j<sorted.length;j++){
-          const b=sorted[j]
-          if(b.owner!==null||!contact(a,b)||!over(a,b))continue
+          const b=sorted[j],fixedB=b.owner!==null||b.static
+          if(fixedA&&fixedB||!contact(a,b)||!over(a,b))continue
           const dx=a.x-b.x,dz=a.z-b.z
           const sx=a.w+b.w-Math.abs(dx),sz=a.l+b.l-Math.abs(dz)
           if(sx<=0||sz<=0)continue
           const nx=sx<sz?Math.sign(dx||1):0,nz=sx<sz?0:Math.sign(dz||1)
           const penetration=Math.min(sx,sz)+.00002
-          a.x+=nx*penetration*.5;a.z+=nz*penetration*.5
-          b.x-=nx*penetration*.5;b.z-=nz*penetration*.5
-          limit(a);limit(b)
+          const invA=fixedA?0:1,invB=fixedB?0:1,total=invA+invB
+          a.x+=nx*penetration*invA/total;a.z+=nz*penetration*invA/total
+          b.x-=nx*penetration*invB/total;b.z-=nz*penetration*invB/total
+          if(invA)limit(a);if(invB)limit(b)
           const relative=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz
           if(relative<0){
-            const impulse=-(1+.16)*relative*.5
-            a.vx+=impulse*nx;a.vz+=impulse*nz
-            b.vx-=impulse*nx;b.vz-=impulse*nz
+            const impulse=-(1+.16)*relative/total
+            a.vx+=impulse*nx*invA;a.vz+=impulse*nz*invA
+            b.vx-=impulse*nx*invB;b.vz-=impulse*nz*invB
             const tx=-nz,tz=nx
             const tangent=(a.vx-b.vx)*tx+(a.vz-b.vz)*tz
             const friction=clamp(-tangent*.08,-impulse*.22,impulse*.22)
-            a.vx+=friction*tx;a.vz+=friction*tz
-            b.vx-=friction*tx;b.vz-=friction*tz
+            a.vx+=friction*tx*invA;a.vz+=friction*tz*invA
+            b.vx-=friction*tx*invB;b.vz-=friction*tz*invB
             if(impulse>.055)this.sound='hit'
           }
         }
@@ -332,7 +332,7 @@ export class Table {
 
       let moving=false
       for(const b of sorted){
-        if(b.owner!==null)continue
+        if(b.owner!==null||b.static)continue
         const support=supportHeight(b,this.tiles)
         if(b.y-b.h<=support+.0002){
           if(b.vy<-.32)this.sound=support>.01?'hit':'drop'
