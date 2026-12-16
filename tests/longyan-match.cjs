@@ -3,6 +3,13 @@ const assert=require('node:assert/strict')
 const {LongyanMatch,chooseAIDiscard}=require('../src/longyan-match.js')
 const {LongyanGame,analyzeWin}=require('../src/longyan-rules.js')
 
+function physicalTileCount(game){
+  return game.wall.length+game.goldIndicators.length+
+    game.players.reduce((sum,p)=>sum+p.hand.length+p.flowers.length+p.discards.length+
+      p.melds.reduce((n,m)=>n+(m.type==='pong'?3:4),0),0)+
+    (game.pendingKong?1:0)
+}
+
 function seeded(seed=123456789){
   let state=seed>>>0
   return ()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
@@ -36,9 +43,11 @@ test('pong moves the called discard from river into the meld',()=>{
 test('four-player AI loop advances turns, draws, discards and reaches a hand-wall end',()=>{
   const match=new LongyanMatch({mode:'half',humanSeat:0,rng:seeded(81)})
   match.start({dealer:1})
+  assert.equal(physicalTileCount(match.game),144)
   let actions=0
   while(match.game.phase!=='finished'&&actions<5000){
     actions++
+    assert.equal(physicalTileCount(match.game),144,'all physical tiles must remain accounted for')
     if(match.pendingPrompt){
       assert.equal(match.humanPass(),true)
       continue
