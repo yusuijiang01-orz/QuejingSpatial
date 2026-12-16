@@ -85,6 +85,7 @@ export function animateChanges(old,tiles,meta,held,insertion=-1){
     const i=old.findIndex(o=>o.n!==held&&o.id===b.id&&o.zone===m.zone&&o.seat===m.seat&&o.slot===m.slot)
     if(i<0){waiting.push(b);continue}
     const [o]=old.splice(i,1)
+    b.yaw=o.yaw||0;b.omega=o.omega||0
     if(o.x===b.x&&o.z===b.z&&o.y===b.y){
       b.vx=o.vx||0;b.vy=o.vy||0;b.vz=o.vz||0
       const from=o.pose||{x:o.x,y:o.y,z:o.z,face:o.face??b.face,turn:o.turn??b.turn}
@@ -98,6 +99,8 @@ export function animateChanges(old,tiles,meta,held,insertion=-1){
     if(i<0)continue
     const [o]=old.splice(i,1)
     const {seat,zone}=meta.get(b.n),discard=zone==='discard'
+    const sameZone=zone===o.zone&&seat===o.seat
+    b.yaw=sameZone?(o.yaw||0):0;b.omega=sameZone?(o.omega||0):0
     animateTile(b,o.pose,o.n===held?.23:discard?.31:.39,o.n===held?.024:.091,'drop')
     if(o.n===held){
       b.flight.seat=0
