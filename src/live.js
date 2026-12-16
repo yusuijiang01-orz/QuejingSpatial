@@ -462,7 +462,8 @@ $('mode-full').onclick=()=>{matchModeChoice='full';$('mode-full').setAttribute('
 $('mahjong-start').onclick=startLongyanMatch
 $('mahjong-exit').onclick=exitLongyanMatch
 $('mahjong-draw').onclick=()=>{
-  if(match?.humanDraw()!==false){syncMatchToTable();refreshMatchUI()}
+  if(match)match.humanDraw()
+  syncMatchToTable();refreshMatchUI()
 }
 $('mahjong-win').onclick=()=>{
   if(!match)return
