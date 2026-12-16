@@ -300,6 +300,9 @@ function exitLongyanMatch(){
   if(matchTimer)clearTimeout(matchTimer)
   matchTimer=null;match=null;matchMode=false;matchTiles.clear()
   document.body.classList.remove('mahjong-playing');$('mahjong-panel').hidden=true
+  $('mahjong-start').hidden=false;$('mode-half').hidden=false;$('mode-full').hidden=false
+  for(const id of ['mahjong-draw','mahjong-win','mahjong-pong','mahjong-kong','mahjong-pass','mahjong-next'])$(id).hidden=true
+  $('mahjong-kong-menu').hidden=true
   game.sit();game.idle=false;$('deal').textContent='洗牌';began=now;gripUI()
 }
 function handleMatchTap(r){
