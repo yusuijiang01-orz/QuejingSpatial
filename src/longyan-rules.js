@@ -184,6 +184,24 @@ function canThirteenOrphans(counts, jokers) {
   return jokers === missing + (duplicates === 0 ? 1 : 0);
 }
 
+function isSevenPairsTourReady(split) {
+  if (!split || split.jokers !== 1) return false;
+  let pairs = 0, singles = 0;
+  for (const n of split.counts) {
+    pairs += Math.floor(n / 2);
+    singles += n % 2;
+  }
+  return pairs === 6 && singles === 0;
+}
+
+function isTourReadyHand(hand, goldFaces, meldCount = 0) {
+  if (hand.length !== 13 - 3 * meldCount) return false;
+  const split = handCounts(hand, goldFaces);
+  if (!split || split.jokers !== 1) return false;
+  if (canMelds(split.counts, 0)) return true;
+  return meldCount === 0 && isSevenPairsTourReady(split);
+}
+
 function isSingleTour(hand, winningTile, goldFaces, meldCount = 0) {
   if (winningTile == null) return false;
   const rest = hand.slice();
@@ -495,13 +513,26 @@ export class LongyanGame {
     return tile;
   }
 
+  canDiscardWildForTour(player, tile) {
+    const state = this.players[player];
+    if (!state || !this.isWild(tile) || !state.hand.includes(tile)) return false;
+    const rest = state.hand.slice();
+    if (!removeCopies(rest, tile, 1)) return false;
+    return isTourReadyHand(rest, this.goldFaces, state.melds.length);
+  }
+
   discard(player, tile) {
     if (this.phase !== 'discard' || player !== this.turn) return false;
-    const hand = this.players[player].hand;
+    const state = this.players[player], hand = state.hand;
     if (!hand.includes(tile)) return false;
-    if (!this.allowDiscardWild && this.isWild(tile)) return false;
-    const round = this.players[player].discards.length;
+    const rest = hand.slice();
+    if (!removeCopies(rest, tile, 1)) return false;
+    const tourReady = this.isWild(tile) && isTourReadyHand(rest, this.goldFaces, state.melds.length);
+    if (!this.allowDiscardWild && this.isWild(tile) && !tourReady) return false;
+    const nextTourLevel = tourReady ? Math.min(3, (state.tourLevel || 0) + 1) : 0;
+    const round = state.discards.length;
     if (!removeCopies(hand, tile, 1)) return false;
+    state.tourLevel = nextTourLevel;
     this.players[player].discards.push(tile);
     this.lastDiscard = { player, tile, round };
     this.lastDraw = null;
