@@ -169,7 +169,8 @@ function observe(){
   if(!values)return
   if(!matchMode)game.observe(values.map(v=>{
     const p=v.points.map(pt=>({...view.point(pt),z:pt.z*view.width}))
-    return {p,r:p.map(pt=>ray(pt.x,pt.y)),side:v.side,estimated:depthFit(p,v.world,rig.camera.userData.f)}
+    const depths=depthFit(p,v.world,rig.camera.userData.f)
+    return {p,r:p.map(pt=>ray(pt.x,pt.y)),side:v.side,estimated:depths,depths}
   }),now)
   else {
     const seen=new Set()
@@ -181,6 +182,18 @@ function observe(){
       const pin=matchPins.get(key)||{close:0,open:0,held:false}
       const ratio=Math.hypot(p[4].x-p[8].x,p[4].y-p[8].y)/span
       pin.close=ratio<.42?pin.close+1:0;pin.open=ratio>.58?pin.open+1:0
+      const depths=depthFit(p,v.world,rig.camera.userData.f)
+      const joints=depths?.map((depth,i)=>{
+        const r=ray(p[i].x,p[i].y)
+        return {x:r.o[0]+r.d[0]*depth,y:r.o[1]+r.d[1]*depth,z:r.o[2]+r.d[2]*depth}
+      })
+      const openPalm=ratio>.72&&Math.hypot(p[12].x-p[0].x,p[12].y-p[0].y)>span*1.35&&
+        Math.hypot(p[16].x-p[0].x,p[16].y-p[0].y)>span*1.2
+      if(!pin.held&&openPalm&&joints&&pin.lastTips){
+        for(const i of [4,8,12,16,20])game.push(joints[i],pin.lastTips[i],.013)
+        game.push(joints[9],pin.lastTips[9],.024)
+      }
+      pin.lastTips=joints
       const aim=ray(cursor.x,cursor.y)
       if(!pin.held&&pin.close>=2){pin.held=true;beginMatch(key,aim)}
       if(grip?.key===key){
@@ -190,11 +203,14 @@ function observe(){
       }
       if(pin.open>=2)pin.held=false
       matchPins.set(key,pin)
-      return {p,side:v.side,span,time:now,pinched:pin.held,target:null,cursor}
+      return {p,side:v.side,span,time:now,pinched:pin.held,target:null,cursor,depths}
     })
     for(const key of matchPins.keys())if(!seen.has(key))matchPins.delete(key)
   }
-  if(showingHand)rig.hand.capture(video,view,w,h,game.tracks,now,false)
+  if(showingHand){
+    rig.hand.capture(video,view,w,h,game.tracks,now,false)
+    game.skinTone=rig.hand.skinTone?.()||game.skinTone
+  }
 }
 function closeCamera(){
   video.srcObject?.getTracks().forEach(t=>t.stop())
