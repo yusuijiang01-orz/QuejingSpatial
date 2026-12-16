@@ -40,7 +40,7 @@ export function sceneFor(canvas,theme="lake"){
   const ctx=shade.getContext('2d');ctx.filter='blur(5px)';ctx.fillRect(9,9,46,46)
   const shadows=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,opacity:.31,depthWrite:false}))
   shadows.renderOrder=1
-  const obj=new T.Object3D(),m=new T.Matrix4(),tmp=new T.Matrix4()
+  const obj=new T.Object3D(),m=new T.Matrix4(),tmp=new T.Matrix4(),shadowProbe={}
   const border=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1,1,1)),new T.LineBasicMaterial({color:0xffdf77}))
   const outlines=[border,border.clone(),border.clone(),border.clone()]
   scene.add(...outlines)
@@ -72,7 +72,8 @@ export function sceneFor(canvas,theme="lake"){
         print.setMatrixAt(j,m.multiplyMatrices(obj.matrix,tmp.makeTranslation(0,0,.01105)))
         shift.setXY(j,(b.id-1)%8,5-Math.floor((b.id-1)/8))
       }
-      const support=supportHeight(b,game.tiles,.085)
+      Object.assign(shadowProbe,b,{x:pose.x,y:pose.y,z:pose.z})
+      const support=supportHeight(shadowProbe,game.tiles,.085)
       const high=Math.max(0,pose.y-b.h-support)
       obj.position.set(pose.x+.002+high*.34,support+.00055,pose.z+.001-high*.27)
       obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(b.w*2.75+high*.34,b.l*2.75+high*.34,1)
