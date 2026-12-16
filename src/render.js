@@ -15,11 +15,75 @@ export function sceneFor(canvas,theme="lake"){
   renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   const table=machine(true,theme)
   table.root.position.y=-TOP;table.base.visible=false;scene.add(table.root)
-  scene.add(new T.HemisphereLight(0xfffaff,0xb2d4ff,1.55))
-  const fill=new T.DirectionalLight(0xdceaff,.48)
+
+  // A camera-free practice room: warm wall, restrained walnut floor and a
+  // soft pool of light. It is hidden automatically when the real camera is used.
+  const studio=new T.Group();studio.name='PracticeRoom';studio.visible=false;scene.add(studio)
+  const wallCanvas=document.createElement('canvas');wallCanvas.width=wallCanvas.height=512
+  const wc=wallCanvas.getContext('2d')
+  const wallPalette=theme==='bamboo'?['#263d34','#43584b','#1d2b27']:
+    theme==='amber'?['#382a2c','#5c4240','#281f24']:['#273845','#4a5961','#202a34']
+  const wallGrad=wc.createLinearGradient(0,0,0,512)
+  wallGrad.addColorStop(0,wallPalette[0]);wallGrad.addColorStop(.58,wallPalette[1]);wallGrad.addColorStop(1,wallPalette[2])
+  wc.fillStyle=wallGrad;wc.fillRect(0,0,512,512)
+  for(let x=0;x<512;x+=2){
+    const v=((x*37)%17)/17
+    wc.fillStyle='rgba(220,224,214,'+(v*.035)+')';wc.fillRect(x,0,1,512)
+  }
+  for(let x=0;x<512;x+=64){
+    wc.fillStyle='rgba(7,14,20,.12)';wc.fillRect(x,0,2,512)
+    wc.fillStyle='rgba(230,215,188,.045)';wc.fillRect(x+3,0,1,512)
+  }
+  const wallTex=new T.CanvasTexture(wallCanvas);wallTex.colorSpace=T.SRGBColorSpace
+  const wall=new T.Mesh(new T.PlaneGeometry(8,4),new T.MeshStandardMaterial({map:wallTex,roughness:.97,metalness:0}))
+  wall.position.set(0,1.05,-2.45);studio.add(wall)
+
+  const floorCanvas=document.createElement('canvas');floorCanvas.width=floorCanvas.height=512
+  const fc=floorCanvas.getContext('2d')
+  const floorGrad=fc.createLinearGradient(0,0,0,512)
+  floorGrad.addColorStop(0,'#655143');floorGrad.addColorStop(1,'#302720')
+  fc.fillStyle=floorGrad;fc.fillRect(0,0,512,512)
+  for(let y=0;y<512;y+=5){
+    const wave=Math.sin(y*.11)*2+Math.sin(y*.037)*3
+    fc.strokeStyle=y%32===0?'rgba(20,12,8,.24)':'rgba(226,190,145,.035)'
+    fc.lineWidth=y%32===0?2:1;fc.beginPath();fc.moveTo(0,y+wave)
+    fc.bezierCurveTo(140,y+wave+2,340,y+wave-2,512,y+wave);fc.stroke()
+  }
+  for(let y=0;y<512;y+=128)for(let x=(y/128%2)*64;x<512;x+=128){
+    fc.strokeStyle='rgba(17,11,8,.22)';fc.lineWidth=2;fc.beginPath()
+    fc.moveTo(x,y);fc.lineTo(x,y+128);fc.stroke()
+  }
+  const floorTex=new T.CanvasTexture(floorCanvas);floorTex.colorSpace=T.SRGBColorSpace
+  floorTex.wrapS=floorTex.wrapT=T.RepeatWrapping;floorTex.repeat.set(3,3)
+  const floor=new T.Mesh(new T.PlaneGeometry(8,8),new T.MeshStandardMaterial({
+    map:floorTex,bumpMap:floorTex,bumpScale:.0018,roughness:.92,metalness:0
+  }))
+  floor.rotation.x=-Math.PI/2;floor.position.y=-.752;floor.receiveShadow=true;studio.add(floor)
+  const baseboard=new T.Mesh(new T.BoxGeometry(8,.16,.055),new T.MeshStandardMaterial({color:0x30251f,roughness:.78}))
+  baseboard.position.set(0,-.655,-2.405);studio.add(baseboard)
+  const trim=new T.Mesh(new T.BoxGeometry(8,.018,.065),new T.MeshStandardMaterial({color:0x8a6a4b,roughness:.5,metalness:.08}))
+  trim.position.set(0,-.565,-2.397);studio.add(trim)
+  const slatMat=new T.MeshStandardMaterial({color:theme==='bamboo'?0x1c3029:theme==='amber'?0x302126:0x1e303c,roughness:.82})
+  for(let x=-3.45;x<=3.45;x+=.48){
+    const slat=new T.Mesh(new T.BoxGeometry(.012,2.75,.018),slatMat)
+    slat.position.set(x,.82,-2.425);studio.add(slat)
+  }
+  const poolCanvas=document.createElement('canvas');poolCanvas.width=poolCanvas.height=256
+  const pc=poolCanvas.getContext('2d'),pool=pc.createRadialGradient(128,128,5,128,128,126)
+  pool.addColorStop(0,'rgba(255,225,184,.23)');pool.addColorStop(.42,'rgba(255,218,174,.10)');pool.addColorStop(1,'rgba(255,218,174,0)')
+  pc.fillStyle=pool;pc.fillRect(0,0,256,256)
+  const poolLight=new T.Mesh(new T.PlaneGeometry(3.4,3.4),new T.MeshBasicMaterial({
+    map:new T.CanvasTexture(poolCanvas),transparent:true,depthWrite:false,toneMapped:false
+  }))
+  poolLight.rotation.x=-Math.PI/2;poolLight.position.y=-.749;studio.add(poolLight)
+
+  scene.add(new T.HemisphereLight(0xfff8ef,0x8a9baa,1.42))
+  const fill=new T.DirectionalLight(0xdceaff,.52)
   fill.position.set(.55,.62,-.42);scene.add(fill)
-  const rim=new T.DirectionalLight(0xffe6c7,.28)
+  const rim=new T.DirectionalLight(0xffd8ad,.42)
   rim.position.set(.15,.48,.72);scene.add(rim)
+  const key=new T.PointLight(0xffd9b2,.38,3.4)
+  key.position.set(-1.05,1.55,1.25);scene.add(key)
   const sun=new T.DirectionalLight(0xfff4df,2.05)
   sun.position.set(-.4,1,.32);sun.castShadow=true
   sun.shadow.mapSize.set(1024,1024)
@@ -28,7 +92,7 @@ export function sceneFor(canvas,theme="lake"){
   sun.shadow.camera.near=.01;sun.shadow.camera.far=2.4
   sun.shadow.bias=-.00018;sun.shadow.normalBias=.009
   sun.shadow.radius=3;sun.shadow.camera.updateProjectionMatrix();scene.add(sun)
-  table.root.traverse(o=>{if(o.isMesh)o.receiveShadow=true})
+  table.root.traverse(o=>{if(o.isMesh){o.receiveShadow=true;o.castShadow=true}})
   const batch=(geo,mat,n=144)=>{
     const o=new T.InstancedMesh(geo,mat,n)
     o.frustumCulled=false;scene.add(o);return o
@@ -99,6 +163,8 @@ export function sceneFor(canvas,theme="lake"){
   const drawHands=tableHands(scene,handBytes)
   let last=0
   function draw(game,dt,rise,green){
+    studio.visible=!!game.practice
+    table.base.visible=!!game.practice
     table.blue.color.set(green?0x137964:0x2859b4)
     backMaterial.color.set(green?0x137964:0x2859b4)
     glow.count=0;print.count=0
