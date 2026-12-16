@@ -11,6 +11,11 @@ import simd
     private let engine: JSContext
     private var tiles = [Entity]()
     private let vision = DispatchQueue(label: "org.lovenom.maji.vision", qos: .userInitiated)
+    private let softImpact = UIImpactFeedbackGenerator(style: .soft)
+    private let lightImpact = UIImpactFeedbackGenerator(style: .light)
+    private let mediumImpact = UIImpactFeedbackGenerator(style: .medium)
+    private let rigidImpact = UIImpactFeedbackGenerator(style: .rigid)
+    private var lastHapticTime = -Double.infinity
     private var busy = false
     private var lastFrame = -Double.infinity
     private var lastTick = CACurrentMediaTime()
@@ -22,6 +27,48 @@ import simd
     @discardableResult
     private func run(_ name: String, _ args: [Any] = []) -> JSValue? {
         engine.objectForKeyedSubscript(name)?.call(withArguments: args)
+    }
+
+    private func prepareHaptics() {
+        softImpact.prepare()
+        lightImpact.prepare()
+        mediumImpact.prepare()
+        rigidImpact.prepare()
+    }
+
+    // The shared physics engine already emits grab / hit / drop events with
+    // normalized impact strength. Translate those events into native Taptic
+    // feedback without adding a second, competing interaction model.
+    private func emitHaptic(_ rawEvent: Any?, at time: Double) {
+        let event: [String: Any]
+        if let dictionary = rawEvent as? [String: Any] {
+            event = dictionary
+        } else if let dictionary = rawEvent as? NSDictionary,
+                  let bridged = dictionary as? [String: Any] {
+            event = bridged
+        } else {
+            return
+        }
+        guard let kind = event["kind"] as? String else { return }
+        let value = (event["intensity"] as? NSNumber)?.doubleValue ?? 0.5
+        let intensity = CGFloat(min(1, max(0.12, value)))
+        let interval = kind == "hit" ? 0.065 : 0.08
+        guard time - lastHapticTime >= interval else { return }
+
+        let generator: UIImpactFeedbackGenerator
+        switch kind {
+        case "grab":
+            generator = softImpact
+        case "hit":
+            generator = intensity < 0.30 ? lightImpact : (intensity < 0.70 ? mediumImpact : rigidImpact)
+        case "drop":
+            generator = intensity < 0.65 ? mediumImpact : rigidImpact
+        default:
+            return
+        }
+        generator.impactOccurred(intensity: intensity)
+        generator.prepare()
+        lastHapticTime = time
     }
 
     init?(anchor: AnchorEntity, model: Entity, height: Float, green: Bool, seated: Bool) {
@@ -71,6 +118,7 @@ import simd
         root.position.y = height
         anchor.addChild(root)
         display(rows)
+        prepareHaptics()
     }
     private func display(_ rows: [[NSNumber]]) {
         guard rows.count == tiles.count else { return }
@@ -104,6 +152,7 @@ import simd
         if let state = run("frame",[min(time-lastTick,0.065),time])?.toDictionary(),
            let rows = state["tiles"] as? [[NSNumber]] {
             display(rows)
+            emitHaptic(state["sound"], at: time)
             let held = (state["held"] as? NSNumber)?.intValue ?? 0
             let hands = (state["hands"] as? NSNumber)?.intValue ?? 0
             let info = state["note"] as? String ?? ""
