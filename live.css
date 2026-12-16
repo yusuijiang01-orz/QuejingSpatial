@@ -47,3 +47,30 @@ dialog small,dialog a{color:#194ed2;font-weight:600}dialog h2{margin:6px 0;font-
 .playing nav button{padding:10px clamp(10px,1.9vw,18px)}
 @media(max-width:480px){.playing nav button,nav button{padding:11px 10px;font-size:14px}}
 @media(max-width:355px){.playing nav button,nav button{padding:10px 7px;font-size:13px}}
+
+#mahjong-panel{position:fixed;z-index:30;top:max(58px,calc(env(safe-area-inset-top) + 54px));left:50%;transform:translateX(-50%);width:min(540px,calc(100vw - 18px));padding:10px 12px 9px;border:1px solid #ffffff35;border-radius:19px;background:#07172beF;box-shadow:0 10px 35px #02081766;backdrop-filter:blur(18px);color:#f5f7fb}
+.mahjong-head,.mahjong-modes,.mahjong-actions{display:flex;align-items:center;gap:7px}
+.mahjong-head{justify-content:space-between;margin-bottom:7px;font-size:14px}
+#mahjong-panel button{padding:8px 12px;border-radius:12px;background:#172d4a;border:1px solid #ffffff24;font-size:13px;white-space:nowrap}
+#mahjong-panel button[aria-pressed=true]{background:#795b27;color:#fff0c4;border-color:#f3c86b}
+#mahjong-panel .primary{background:#245de6;color:white}
+.mahjong-modes{margin-bottom:7px}
+.mahjong-modes button{flex:1}
+#mahjong-score{font-size:12px;line-height:1.6;color:#f5dca7;padding:5px 8px;border-radius:9px;background:#ffffff0c}
+#mahjong-message{font-size:13px;line-height:1.45;padding:6px 8px;min-height:30px;color:#eef5ff}
+.mahjong-actions{flex-wrap:wrap}
+.mahjong-actions button{flex:1}
+#mahjong-hide{padding:5px 10px!important}
+#mahjong-help{display:block;color:#a9bad0;font-size:10px;margin-top:5px}
+#mahjong-kong-menu{display:flex;gap:6px;margin-top:6px}
+#mahjong-kong-menu button{flex:1}
+.mahjong-playing footer nav,.mahjong-playing #deal{display:none!important}
+.mahjong-playing #mahjong{background:#795b27;border-color:#f3c86b}
+.mahjong-playing #tip{top:auto;bottom:calc(80px + env(safe-area-inset-bottom));}
+@media(max-width:480px){
+  #mahjong-panel{top:max(54px,calc(env(safe-area-inset-top) + 50px));padding:8px}
+  #mahjong-panel button{padding:8px 9px;font-size:12px}
+  #mahjong-message{font-size:12px}
+  #mahjong-score{font-size:11px}
+  .mahjong-playing aside{top:auto;bottom:calc(114px + env(safe-area-inset-bottom))}
+}
