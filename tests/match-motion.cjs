@@ -147,3 +147,26 @@ test('four melds stay alongside the standing rack and insertion uses the shifted
     for(let i=0;i<n;i++)assert.equal(rackSlot(center+(i-(n-1)/2)*.034-center,n-1),i)
   }
 })
+
+test('flowers occupy their own compact row in front of the hand beside exposed melds',()=>{
+  const {rackLayout}=require('../src/match-motion.js')
+  const layout=rackLayout([{type:'pong'}],11,4)
+  assert.equal(layout.flowerGroups.length,4)
+  assert.equal(layout.meldGroups.length,1)
+  for(let i=1;i<layout.flowerGroups.length;i++)
+    assert.ok(Math.abs(layout.flowerGroups[i]-layout.flowerGroups[i-1]-.042)<1e-8)
+  assert.ok(layout.meldGroups[0]>layout.flowerGroups.at(-1))
+})
+
+test('winning concealed hand animates from standing to face-up on the table',()=>{
+  const {animateChanges,advanceTile}=require('../src/match-motion.js')
+  const tile={n:0,id:7,x:0,y:.0233,z:.37,face:-1,turn:0,w:.0165,l:.0225,h:.011}
+  const old=[{n:0,id:7,zone:'hand',seat:2,slot:0,x:0,y:.0233,z:.37,
+    pose:{x:0,y:.0233,z:.37,face:0,turn:2}}]
+  animateChanges(old,[tile],new Map([[0,{zone:'hand',seat:2,slot:0}]]))
+  assert.ok(tile.flight)
+  advanceTile(tile,.14)
+  assert.ok(tile.motionPose.face<0)
+  advanceTile(tile,.2)
+  assert.equal(tile.flight,null)
+})
