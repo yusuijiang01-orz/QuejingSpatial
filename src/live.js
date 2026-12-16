@@ -240,8 +240,8 @@ function setMatchTile(b,tile,x,z,y,turn=0,pose=0,meta=null){
 function syncMatchToTable(held=null,insertion=-1){
   if(!match?.game)return
   const g=match.game, pool=game.tiles.slice().sort((a,b)=>a.n-b.n)
-  const old=boardGame===g?pool.map(b=>({...matchTiles.get(b.n),n:b.n,id:b.id,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,
-    pose:b.motionPose||{x:b.x,y:b.y,z:b.z,face:b.face,turn:b.turn},flight:b.flight})):[]
+  const old=boardGame===g?pool.map(b=>({...matchTiles.get(b.n),n:b.n,id:b.id,x:b.x,y:b.y,z:b.z,vx:b.vx,vy:b.vy,vz:b.vz,yaw:b.yaw,omega:b.omega,
+    pose:b.motionPose||{x:b.x,y:b.y,z:b.z,face:b.face,turn:b.turn,yaw:b.yaw||0},flight:b.flight})):[]
   if(boardGame!==g){rivers=[[],[],[],[]];throwAim=null}
   boardGame=g;grip=null
   for(const b of pool){b.motionPose=null;b.flight=null}
