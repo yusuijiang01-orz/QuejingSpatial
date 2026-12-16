@@ -2,9 +2,24 @@ import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 
 // Cross sections in millimetres, swept along the wrist and finger joints.
+function skinTexture(){
+  const canvas=document.createElement('canvas');canvas.width=canvas.height=128
+  const ctx=canvas.getContext('2d'),image=ctx.createImageData(128,128)
+  let seed=29
+  for(let i=0;i<image.data.length;i+=4){
+    seed=(Math.imul(seed,1664525)+1013904223)>>>0
+    const grain=118+((seed>>>24)-128)*.24
+    image.data[i]=image.data[i+1]=image.data[i+2]=grain;image.data[i+3]=255
+  }
+  ctx.putImageData(image,0,0)
+  const texture=new T.CanvasTexture(canvas);texture.wrapS=texture.wrapT=T.RepeatWrapping
+  texture.repeat.set(3,3);texture.colorSpace=T.NoColorSpace;texture.anisotropy=4
+  return texture
+}
+const skinBump=skinTexture()
 function skinMesh(parent,material,sections){
   const curve=new T.CatmullRomCurve3(sections.map(([x,y,z])=>new T.Vector3(x,y,z)))
-  const rings=(sections.length-1)*5,N=14,vertices=[],indices=[]
+  const rings=(sections.length-1)*8,N=28,vertices=[],uv=[],indices=[]
   const ref=new T.Vector3(1,0,0)
   for(let i=0;i<=rings;i++){
     const u=i/rings,p=curve.getPoint(u),axis=curve.getTangent(u)
@@ -14,13 +29,14 @@ function skinMesh(parent,material,sections){
     const radius=j=>T.MathUtils.lerp(sections[k][j]??sections[k][3],sections[k+1][j]??sections[k+1][3],t)
     for(let j=0;j<N;j++){
       const a=j*2*Math.PI/N,v=p.clone().addScaledVector(across,radius(3)*Math.cos(a)).addScaledVector(up,radius(4)*Math.sin(a))
-      vertices.push(...v.toArray())
+      vertices.push(...v.toArray());uv.push(j/N,u)
       const n=i*N+j,m=i*N+(j+1)%N
       if(i)indices.push(n-N,m-N,n,m-N,m,n)
     }
   }
   const geometry=new T.BufferGeometry()
   geometry.setAttribute('position',new T.Float32BufferAttribute(vertices,3))
+  geometry.setAttribute('uv',new T.Float32BufferAttribute(uv,2))
   geometry.setIndex(indices);geometry.computeVertexNormals()
   const mesh=new T.Mesh(geometry,material)
   parent.add(mesh)
@@ -46,6 +62,7 @@ export async function loadHand(bytes){
     const shade=.95+.05*Math.sin(p.x*.37+p.z*.02)**2
     colors.push(shade,shade*(1-.14*warm),shade*(1-.11*warm))
   }
+  geometry.computeVertexNormals()
   geometry.setAttribute('color',new T.Float32BufferAttribute(colors,3))
   return {rest,geometry,names:joints.map(b=>b.name)}
 }
@@ -94,7 +111,7 @@ export function makeHand(scene,seat,asset){
     bones[i].position.sub(rest[parent])
     bones[parent].add(bones[i])
   }
-  const skin=new T.MeshStandardMaterial({color:[0xd19277,0xb67557,0xdf9d81,0xc28363][seat],roughness:.68,vertexColors:true})
+  const skin=new T.MeshPhysicalMaterial({color:[0xd7aa91,0xc9957b,0xe0b39a,0xc58f75][seat],roughness:.52,metalness:0,clearcoat:.035,clearcoatRoughness:.68,sheen:.13,sheenRoughness:.82,vertexColors:true,bumpMap:skinBump,bumpScale:.12})
   const mesh=new T.SkinnedMesh(geometry,skin)
   mesh.frustumCulled=false
   mesh.add(bones[0]);mesh.updateMatrixWorld(true)
@@ -118,7 +135,7 @@ export function makeHand(scene,seat,asset){
       solve[j](tip,j===0?.35:.66+.22*idle)
     }
   }
-  return {root,mesh,poseRig:pose,reach:0,releasing:0}
+  return {root,mesh,skin,poseRig:pose,reach:0,releasing:0}
 }
 export function tapHeight(t,i){
   const beat=(t%5.6)-i*.175
@@ -143,17 +160,29 @@ export function tableHands(scene,bytes){
   const shadow=new T.Object3D()
   function shade(pos,width,length,yaw){
     if(Math.abs(pos.x)>.435||Math.abs(pos.z)>.435||pos.y>.135)return
-    shadow.position.set(pos.x,.0014,pos.z)
+    const radius=Math.hypot(Math.max(0,Math.abs(pos.x)-.016),Math.max(0,Math.abs(pos.z)-.016))
+    const surface=radius<.039?.028:radius<.08?.006:.0008
+    const lift=Math.max(0,pos.y-surface)
+    shadow.position.set(pos.x,surface+.0008,pos.z)
     shadow.rotation.set(-Math.PI/2,yaw,0,'YXZ')
-    shadow.scale.set(width,length,1)
+    shadow.scale.set(width+lift*.28,length+lift*.28,1)
     shadow.updateMatrix()
     shadows.setMatrixAt(shadows.count++,shadow.matrix)
   }
   const point=V()
   let time=0
-  return (targets,dt,practice,match)=>{
+  let appliedTone=''
+  return (targets,dt,practice,match,skinTone)=>{
     if(!asset)return
     time+=dt;shadows.count=0
+    if(skinTone?.length===3){
+      const key=skinTone.map(v=>Math.round(v/4)).join(':')
+      if(key!==appliedTone){
+        const tone=new T.Color().setRGB(skinTone[0]/255,skinTone[1]/255,skinTone[2]/255,T.SRGBColorSpace)
+        hands.forEach((h,i)=>{if(h)h.skin.color.copy(tone).multiplyScalar([.97,1.015,1.04,.985][i>>1])})
+        appliedTone=key
+      }
+    }
     // Select the nearer wrist only at the start of a reach.
     for(let seat=0;seat<4;seat++){
       const t=targets[seat]
@@ -186,7 +215,7 @@ export function tableHands(scene,bytes){
       root.rotation.set(0,yaw,0,'YXZ')
       root.position.set(
         T.MathUtils.lerp(c*x+s*z,p?.x??0,u),
-        T.MathUtils.lerp(-.020,(p?.y??0)+.001+.010*(1-Math.abs(p?.face??1)),u)+.102*Math.sin(Math.PI*u),
+        T.MathUtils.lerp(-.012,(p?.y??0)+.002+.012*(1-Math.abs(p?.face??1)),u)+.095*Math.sin(Math.PI*u),
         T.MathUtils.lerp(c*z-s*x,p?.z??0,u))
       const flat=ease(Math.abs(p?.face??1))
       const taps=[0,1,2,3,4].map(i=>left?0:idle*tapHeight(time+seat*1.37,i))
