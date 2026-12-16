@@ -68,7 +68,7 @@ test('a rotated tile can be selected through its real face, not its old AABB',()
   const table=new Table()
   const b=tile(0,0,.0118,0,{yaw:Math.PI/4})
   table.tiles=[b]
-  const ray={o:[-.004,.5,.027],d:[0,-1,0]}
+  const ray={o:[.0255,.5,.0028],d:[0,-1,0]}
   assert.equal(table.pick(ray),b)
 })
 
