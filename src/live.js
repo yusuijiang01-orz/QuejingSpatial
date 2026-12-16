@@ -230,7 +230,7 @@ function phaseLabel(){
 function setMatchTile(b,tile,x,z,y,turn=0,pose=0,meta=null){
   b.concealed=meta?.zone==='hand'&&meta.seat!==0&&!(match?.game.phase==='finished'&&match.game.winner===meta.seat)
   b.wild=meta?.zone==='hand'&&meta.seat===0&&match.game.isWild(tile)
-  b.id=tile;b.x=x;b.z=z;b.y=y;b.turn=turn;b.face=pose
+  b.id=tile;b.x=x;b.z=z;b.y=y;b.turn=turn;b.face=pose;b.static=meta?.zone!=='discard'
   b.h=pose===0?.0225:.011
   b.w=turn%2?(pose===0?.011:.0225):.0165
   b.l=turn%2?.0165:(pose===0?.011:.0225)
