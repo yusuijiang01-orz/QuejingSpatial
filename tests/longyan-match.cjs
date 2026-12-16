@@ -89,3 +89,32 @@ test('next round preserves cumulative score and rotates dealer after a non-deale
   assert.deepEqual(match.totalScores,[12,-4,-4,-4])
   assert.equal(match.game.players[0].score,12)
 })
+
+test('full-auto AI round uses two distinct golds and never opens claims',()=>{
+  const match=new LongyanMatch({mode:'full',humanSeat:0,rng:seeded(29)})
+  match.start({dealer:2})
+  assert.equal(match.game.goldIndicators.length,2)
+  assert.notEqual(match.game.goldIndicators[0],match.game.goldIndicators[1])
+  let actions=0
+  while(match.game.phase!=='finished'&&actions<5000){
+    actions++
+    assert.equal(physicalTileCount(match.game),144)
+    assert.deepEqual(match.game.availableClaims(),[])
+    if(match.pendingPrompt){assert.equal(match.humanPass(),true);continue}
+    const g=match.game
+    if(g.turn===match.humanSeat&&g.phase==='draw'){match.humanDraw();continue}
+    if(g.turn===match.humanSeat&&g.phase==='discard'){
+      if(match.humanWinOption()){match.humanSelfDraw();continue}
+      const player=g.players[match.humanSeat]
+      const tile=chooseAIDiscard(player.hand,g.goldFaces,seeded(actions))??player.hand[0]
+      const old=g.allowDiscardWild
+      if(player.hand.every(t=>g.isWild(t)))g.allowDiscardWild=true
+      assert.equal(match.humanDiscard(tile),true)
+      g.allowDiscardWild=old
+      continue
+    }
+    match.stepAI()
+  }
+  assert.ok(actions<5000)
+  assert.equal(match.game.phase,'finished')
+})
