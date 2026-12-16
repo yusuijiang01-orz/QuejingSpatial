@@ -4,31 +4,42 @@ import {handLayer} from './handLayer.js'
 import * as T from 'three'
 import {RoundedBoxGeometry} from 'three/addons/geometries/RoundedBoxGeometry.js'
 import {machine,TOP} from './machine.js'
+import {supportHeight} from './table.js'
 export function sceneFor(canvas,theme="lake"){
   const scene=new T.Scene(),camera=new T.PerspectiveCamera(44,1,.018,10)
   const renderer=new T.WebGLRenderer({canvas,alpha:true,antialias:true,powerPreference:'high-performance'})
   renderer.setPixelRatio(Math.min(devicePixelRatio,2))
+  renderer.shadowMap.enabled=true;renderer.shadowMap.type=T.PCFSoftShadowMap
   const table=machine(true,theme)
   table.root.position.y=-TOP;table.base.visible=false;scene.add(table.root)
   scene.add(new T.HemisphereLight(0xfffaff,0xb2d4ff,1.82))
   const sun=new T.DirectionalLight(0xfff4df,2.08)
-  sun.position.set(-.4,1,.32);scene.add(sun)
+  sun.position.set(-.4,1,.32);sun.castShadow=true
+  sun.shadow.mapSize.set(1024,1024)
+  sun.shadow.camera.left=-.82;sun.shadow.camera.right=.82
+  sun.shadow.camera.top=.82;sun.shadow.camera.bottom=-.82
+  sun.shadow.camera.near=.01;sun.shadow.camera.far=2.4
+  sun.shadow.bias=-.00018;sun.shadow.normalBias=.009
+  sun.shadow.radius=3;sun.shadow.camera.updateProjectionMatrix();scene.add(sun)
+  table.root.traverse(o=>{if(o.isMesh)o.receiveShadow=true})
   const batch=(geo,mat,n=144)=>{
     const o=new T.InstancedMesh(geo,mat,n)
     o.frustumCulled=false;scene.add(o);return o
   }
   const ivory=batch(new RoundedBoxGeometry(.033,.045,.016,1,.0024),table.porcelain)
   const back=batch(new RoundedBoxGeometry(.03296,.04496,.0076,1,.0017),table.blue)
+  ivory.castShadow=true;back.castShadow=true;ivory.receiveShadow=true;back.receiveShadow=true
   const faces=new T.PlaneGeometry(.029,.0405)
   const shift=new T.InstancedBufferAttribute(new Float32Array(288),2)
   faces.setAttribute('shift',shift)
   table.face.onBeforeCompile=s=>{
     s.vertexShader='attribute vec2 shift;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvMapUv=(vMapUv+shift)/vec2(8.,6.);')
   }
-  const print=batch(faces,table.face)
+  const print=batch(faces,table.face);print.castShadow=false;print.receiveShadow=false
   const shade=document.createElement('canvas');shade.width=shade.height=64
   const ctx=shade.getContext('2d');ctx.filter='blur(5px)';ctx.fillRect(9,9,46,46)
-  const shadows=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,opacity:.38,depthWrite:false}))
+  const shadows=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({map:new T.CanvasTexture(shade),transparent:true,opacity:.31,depthWrite:false}))
+  shadows.renderOrder=1
   const obj=new T.Object3D(),m=new T.Matrix4(),tmp=new T.Matrix4()
   const border=new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(1,1,1)),new T.LineBasicMaterial({color:0xffdf77}))
   const outlines=[border,border.clone(),border.clone(),border.clone()]
@@ -50,7 +61,7 @@ export function sceneFor(canvas,theme="lake"){
       const i=b.n
       const pose=b.motionPose||game.visual(b,dt)
       obj.position.set(pose.x,pose.y-rise,pose.z)
-      obj.rotation.set(pose.face*Math.PI/2,pose.turn*Math.PI/2,0,'YXZ')
+      obj.rotation.set(pose.face*Math.PI/2,pose.turn*Math.PI/2+(pose.yaw||b.yaw||0),0,'YXZ')
       obj.scale.setScalar(1);obj.updateMatrix()
       for(const [o,d] of [[ivory,.003],[back,-.0072]]){
         o.setMatrixAt(i,m.multiplyMatrices(obj.matrix,tmp.makeTranslation(0,0,d)))
@@ -61,9 +72,10 @@ export function sceneFor(canvas,theme="lake"){
         print.setMatrixAt(j,m.multiplyMatrices(obj.matrix,tmp.makeTranslation(0,0,.01105)))
         shift.setXY(j,(b.id-1)%8,5-Math.floor((b.id-1)/8))
       }
-      const high=Math.max(0,pose.y-b.h)
-      obj.position.set(pose.x+.002+high*.13,.001,pose.z+.001-high*.09)
-      obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(b.w*2.9+high*.15,b.l*2.9+high*.15,1)
+      const support=supportHeight(b,game.tiles,.085)
+      const high=Math.max(0,pose.y-b.h-support)
+      obj.position.set(pose.x+.002+high*.34,support+.00055,pose.z+.001-high*.27)
+      obj.rotation.set(-Math.PI/2,0,0);obj.scale.set(b.w*2.75+high*.34,b.l*2.75+high*.34,1)
       obj.updateMatrix();shadows.setMatrixAt(i,obj.matrix)
     }
     for(const o of [ivory,back,print,shadows,glow])o.instanceMatrix.needsUpdate=true
@@ -78,7 +90,7 @@ export function sceneFor(canvas,theme="lake"){
       last=Math.max(0,last-dt)
       table.dice.forEach((d,i)=>{d.rotation.set(last*last*23+d.userData.x,i*.7,last*last*18+d.userData.z,'YXZ')})
     }
-    drawHands(game.handTargets||[],dt,game.practice,game.inMatch)
+    drawHands(game.handTargets||[],dt,game.practice,game.inMatch,game.skinTone)
     renderer.render(scene,camera)
   }
   function roll(){
