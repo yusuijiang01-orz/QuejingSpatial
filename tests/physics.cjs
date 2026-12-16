@@ -4,7 +4,7 @@ const {Table}=require('../src/table.js')
 
 function tile(n,x,y,z,extra={}){
   return {id:n+1,n,x,y,z,turn:0,face:-1,w:.0165,l:.0225,h:.011,
-    vx:0,vy:0,vz:0,owner:null,...extra}
+    vx:0,vy:0,vz:0,yaw:0,omega:0,owner:null,...extra}
 }
 
 test('a pushed tile transfers momentum to its neighbour instead of bouncing away',()=>{
@@ -40,4 +40,15 @@ test('match racks stay fixed while loose discards can be swept into them',()=>{
   assert.equal(rack.x,.16)
   assert.ok(discard.x<.16)
   assert.ok(Math.abs(discard.x-rack.x)>=discard.w+rack.w-.001)
+})
+
+test('an off-centre hand sweep gives a tile a damped natural spin',()=>{
+  const table=new Table()
+  const b=tile(0,0,.0118,.16)
+  table.tiles=[b];table.idle=false
+  table.push({x:-.01,y:.026,z:.14},{x:-.02,y:.026,z:.14},.03)
+  assert.ok(Math.abs(b.omega)>.5,'off-centre contact should create angular velocity')
+  table.step(1/60)
+  assert.ok(Math.abs(b.yaw)>.01,'the tile should visibly rotate while sliding')
+  assert.ok(Math.abs(b.omega)<8,'angular velocity remains bounded')
 })
