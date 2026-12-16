@@ -43,21 +43,29 @@ export function sceneFor(canvas,theme="lake"){
   const tileGrain=new T.DataTexture(grainData,128,128,T.RGBAFormat)
   tileGrain.wrapS=tileGrain.wrapT=T.RepeatWrapping
   tileGrain.magFilter=T.LinearFilter;tileGrain.minFilter=T.LinearMipmapLinearFilter
-  tileGrain.generateMipmaps=true;tileGrain.colorSpace=T.NoColorSpace;tileGrain.needsUpdate=true
+  tileGrain.generateMipmaps=true;tileGrain.anisotropy=4
+  tileGrain.colorSpace=T.NoColorSpace;tileGrain.needsUpdate=true
+  // Porcelain has a restrained glaze: broad highlights, soft reflections and
+  // fine surface relief rather than a wet, mirror-like plastic sheen.
   const ivoryMaterial=new T.MeshPhysicalMaterial({
-    color:table.porcelain.color.clone(),roughness:.24,metalness:0,
-    clearcoat:.34,clearcoatRoughness:.22,sheen:.07,sheenRoughness:.74,
-    bumpMap:tileGrain,bumpScale:.000045
+    color:table.porcelain.color.clone(),roughness:.27,metalness:0,
+    clearcoat:.22,clearcoatRoughness:.28,sheen:.025,sheenRoughness:.82,
+    bumpMap:tileGrain,bumpScale:.00004
   })
   const backMaterial=new T.MeshPhysicalMaterial({
-    color:table.blue.color.clone(),roughness:.27,metalness:0,
-    clearcoat:.28,clearcoatRoughness:.24,bumpMap:tileGrain,bumpScale:.000035
+    color:table.blue.color.clone(),roughness:.31,metalness:0,
+    clearcoat:.16,clearcoatRoughness:.3,bumpMap:tileGrain,bumpScale:.000032
   })
-  const faceMaterial=table.face.clone()
-  faceMaterial.roughness=.32;faceMaterial.clearcoat=.2;faceMaterial.clearcoatRoughness=.25
-  faceMaterial.bumpMap=tileGrain;faceMaterial.bumpScale=.000018
-  const ivory=batch(new RoundedBoxGeometry(.033,.045,.016,1,.0024),ivoryMaterial)
-  const back=batch(new RoundedBoxGeometry(.03296,.04496,.0076,1,.0017),backMaterial)
+  // table.face is a MeshStandardMaterial; rebuild it as a physical material
+  // so the printed face actually receives the subtle clearcoat specified here.
+  const faceMaterial=new T.MeshPhysicalMaterial({
+    color:table.face.color.clone(),map:table.face.map,roughness:.36,metalness:0,
+    clearcoat:.11,clearcoatRoughness:.34,
+    bumpMap:tileGrain,bumpScale:.000012
+  })
+  // Four bevel segments keep the edge highlight smooth at close viewing distance.
+  const ivory=batch(new RoundedBoxGeometry(.033,.045,.016,4,.0024),ivoryMaterial)
+  const back=batch(new RoundedBoxGeometry(.03296,.04496,.0076,4,.0017),backMaterial)
   ivory.castShadow=true;back.castShadow=true;ivory.receiveShadow=true;back.receiveShadow=true
   const faces=new T.PlaneGeometry(.029,.0405)
   const shift=new T.InstancedBufferAttribute(new Float32Array(288),2)
