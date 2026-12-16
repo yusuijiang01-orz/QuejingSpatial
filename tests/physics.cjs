@@ -51,4 +51,6 @@ test('an off-centre hand sweep gives a tile a damped natural spin',()=>{
   table.step(1/60)
   assert.ok(Math.abs(b.yaw)>.01,'the tile should visibly rotate while sliding')
   assert.ok(Math.abs(b.omega)<8,'angular velocity remains bounded')
+  for(let i=0;i<240;i++)table.step(1/60)
+  assert.ok(Math.abs(b.omega)<.015,'felt friction should eventually stop the spin')
 })
