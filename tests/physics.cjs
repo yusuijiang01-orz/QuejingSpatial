@@ -26,7 +26,8 @@ test('a falling tile settles on top of another tile and remains stacked',()=>{
   for(let i=0;i<240;i++)table.step(1/60)
   assert.ok(Math.abs(upper.y-(lower.y+lower.h+upper.h))<.001)
   assert.equal(upper.vy,0)
-  assert.ok(table.step(1/60)===false)
+  table.step(1/60)
+  assert.equal(table.idle,true)
 })
 
 test('match racks stay fixed while loose discards can be swept into them',()=>{
