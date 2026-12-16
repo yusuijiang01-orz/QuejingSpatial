@@ -372,8 +372,8 @@ function refreshMatchUI(){
   $('mahjong-next').hidden=s.phase!=='finished'
   const menu=$('mahjong-kong-menu');menu.replaceChildren();menu.hidden=true
   $('mahjong-help').textContent=match.mode==='half'
-    ?'半自摸：可碰杠、可抢杠胡；张开手掌或滑动可推弃牌；语音播报已开启。'
-    :'全自摸：两张不同金，只能暗杠和自摸；张开手掌或滑动可推弃牌；语音播报已开启。'
+    ?'半自摸：可碰杠、可抢杠胡；花牌在手牌前；张开手掌或滑动可推弃牌。'
+    :'全自摸：两张不同金，只能暗杠和自摸；花牌在手牌前；张开手掌或滑动可推弃牌。'
   const prompt=!!s.pendingPrompt||!!s.humanWin||s.phase==='finished'||(s.phase==='discard'&&s.turn===s.humanSeat&&s.humanKongs.length>0)
   if(s.pendingPrompt||s.humanKongs.length||s.humanWin)matchPanelManual=false
   const compact=!!matchMode&&!matchPanelManual
