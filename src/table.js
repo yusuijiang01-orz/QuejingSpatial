@@ -16,9 +16,18 @@ const limit=b=>{
   b.x=clamp(b.x,b.w-edge,edge-b.w)
   b.z=clamp(b.z,b.l-edge,edge-b.l)
 }
-function floor(b){
+export function floorHeight(b){
   const r=Math.hypot(Math.max(0,Math.abs(b.x)-b.w),Math.max(0,Math.abs(b.z)-b.l))
   return r<.039?.028:r<.08?.006:.0008
+}
+export function supportHeight(b,tiles,maxGap=Infinity){
+  let height=floorHeight(b)
+  for(const c of tiles){
+    if(c===b||c.owner!==null||!over(b,c))continue
+    const top=c.y+c.h,gap=b.y-b.h-top
+    if(gap>=-.002&&gap<=maxGap)height=Math.max(height,top)
+  }
+  return height
 }
 function rayBox(b,r,pad){
   let lo=0,hi=8
@@ -250,17 +259,23 @@ export class Table {
     for(const b of g.group){b.owner=null;b.vx=b.vz=b.vy=0}
     this.grips.delete(key);this.idle=false
   }
-  // Projected contact impulses from a wrist/palm and two fingertips, capped for tracker jitter.
+  // A moving fingertip or palm transfers momentum instead of teleporting tiles.
   push(p,q,r){
     if(!q||!p||p.y<-.015||p.y>.1)return
     const dx=p.x-q.x,dz=p.z-q.z,v=Math.hypot(dx,dz)
-    if(v<.002||v>.068)return
+    if(v<.0015||v>.085)return
+    const speed=Math.min(.48,v*13)
+    let touched=false
     for(const b of this.tiles){
       if(b.owner!==null||Math.abs(b.y-p.y)>b.h+r)continue
       const x=b.x-p.x,z=b.z-p.z
       if(Math.hypot(Math.max(0,Math.abs(x)-b.w),Math.max(0,Math.abs(z)-b.l))>r||x*dx+z*dz<0)continue
-      b.vx=clamp(dx*10,-.32,.32);b.vz=clamp(dz*10,-.32,.32);this.idle=false
+      const influence=clamp(1-Math.hypot(x,z)/(r+Math.max(b.w,b.l)),.12,1)
+      b.vx=clamp(b.vx+dx/v*speed*influence,-.62,.62)
+      b.vz=clamp(b.vz+dz/v*speed*influence,-.62,.62)
+      touched=true
     }
+    if(touched)this.idle=false
   }
   visual(b,dt){
     const a=b.transition
@@ -276,33 +291,60 @@ export class Table {
     const count=Math.max(1,Math.ceil(Math.min(.07,seconds)*100)),dt=Math.max(.0001,Math.min(.07,seconds)/count)
     for(let s=0;s<count;s++){
       for(const g of this.grips.values())this.carry(g,dt)
-      let moving=false
       const sorted=this.tiles.slice().sort((a,b)=>a.y-b.y)
       for(const b of sorted){
         if(b.owner!==null)continue
-        const lastY=b.y
-        b.x+=b.vx*dt;b.z+=b.vz*dt;limit(b)
-        let support=floor(b)
-        for(const c of sorted){
-          if(c===b||!over(b,c))continue
-          if(c.y+c.h<=lastY-b.h+.001){
-            support=Math.max(support,c.y+c.h)
-          }else if(contact(b,c)){
-            const dx=b.x-c.x,dz=b.z-c.z,sx=b.w+c.w-Math.abs(dx),sz=b.l+c.l-Math.abs(dz)
-            if(sx<sz){b.x+=Math.sign(dx||1)*sx;b.vx*=-.13}
-            else {b.z+=Math.sign(dz||1)*sz;b.vz*=-.13}
-            limit(b);this.sound='hit'
+        b.vy=Math.max(-2,b.vy-9.81*dt)
+        b.x+=b.vx*dt;b.y+=b.vy*dt;b.z+=b.vz*dt
+        limit(b)
+      }
+
+      // Solve tile-to-tile contacts as pairs so a pushed tile transfers momentum
+      // to its neighbour instead of simply bouncing away from a stationary wall.
+      for(let pass=0;pass<3;pass++)for(let i=0;i<sorted.length;i++){
+        const a=sorted[i]
+        if(a.owner!==null)continue
+        for(let j=i+1;j<sorted.length;j++){
+          const b=sorted[j]
+          if(b.owner!==null||!contact(a,b)||!over(a,b))continue
+          const dx=a.x-b.x,dz=a.z-b.z
+          const sx=a.w+b.w-Math.abs(dx),sz=a.l+b.l-Math.abs(dz)
+          if(sx<=0||sz<=0)continue
+          const nx=sx<sz?Math.sign(dx||1):0,nz=sx<sz?0:Math.sign(dz||1)
+          const penetration=Math.min(sx,sz)+.00002
+          a.x+=nx*penetration*.5;a.z+=nz*penetration*.5
+          b.x-=nx*penetration*.5;b.z-=nz*penetration*.5
+          limit(a);limit(b)
+          const relative=(a.vx-b.vx)*nx+(a.vz-b.vz)*nz
+          if(relative<0){
+            const impulse=-(1+.16)*relative*.5
+            a.vx+=impulse*nx;a.vz+=impulse*nz
+            b.vx-=impulse*nx;b.vz-=impulse*nz
+            const tx=-nz,tz=nx
+            const tangent=(a.vx-b.vx)*tx+(a.vz-b.vz)*tz
+            const friction=clamp(-tangent*.08,-impulse*.22,impulse*.22)
+            a.vx+=friction*tx;a.vz+=friction*tz
+            b.vx-=friction*tx;b.vz-=friction*tz
+            if(impulse>.055)this.sound='hit'
           }
         }
-        b.vy=Math.max(-2,b.vy-9.81*dt);b.y+=b.vy*dt
-        if(b.y<=support+b.h){
+      }
+
+      let moving=false
+      for(const b of sorted){
+        if(b.owner!==null)continue
+        const support=supportHeight(b,this.tiles)
+        if(b.y-b.h<=support+.0002){
           if(b.vy<-.32)this.sound=support>.01?'hit':'drop'
           b.y=support+b.h;b.vy=0
-          const damp=Math.exp(-dt*16)
+          const damp=Math.exp(-dt*7.2)
           b.vx*=damp;b.vz*=damp
-          if(Math.hypot(b.vx,b.vz)<.007)b.vx=b.vz=0
+          if(Math.hypot(b.vx,b.vz)<.004)b.vx=b.vz=0
+        }else{
+          const airDamp=Math.exp(-dt*.65)
+          b.vx*=airDamp;b.vz*=airDamp
         }
-        if(Math.abs(lastY-b.y)>.000001||b.vx||b.vz||b.vy)moving=true
+        if(Math.abs(b.vx)+Math.abs(b.vy)+Math.abs(b.vz)>.001)moving=true
       }
       this.idle=!moving&&!this.grips.size
     }
