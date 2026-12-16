@@ -29,7 +29,7 @@ let now=0,w,h,view,green=false,began=-2,nextTip=0,tip='',pending=false,wasReady=
 function say(s,sec=2){tip=s;nextTip=performance.now()/1000+sec}
 function stop(){
   if(grip)releaseMatch(grip.key,false)
-  matchPins.clear()
+  matchPins.clear();touchPush=null
   for(const k of game.grips.keys())game.release(k,false)
   game.tracks=[];touch.clear();rig?.hand.reset()
 }
@@ -229,7 +229,7 @@ function phaseLabel(){
 }
 function setMatchTile(b,tile,x,z,y,turn=0,pose=0,meta=null){
   b.concealed=meta?.zone==='hand'&&meta.seat!==0&&!(match?.game.phase==='finished'&&match.game.winner===meta.seat)
-  b.wild=meta?.zone==='hand'&&meta.seat===0&&match.game.isWild(tile)
+  b.wild=meta?.zone==='hand'&&match.game.isWild(tile)
   b.id=tile;b.x=x;b.z=z;b.y=y;b.turn=turn;b.face=pose;b.static=meta?.zone!=='discard'
   b.h=pose===0?.0225:.011
   b.w=turn%2?(pose===0?.011:.0225):.0165
@@ -372,8 +372,8 @@ function refreshMatchUI(){
   $('mahjong-next').hidden=s.phase!=='finished'
   const menu=$('mahjong-kong-menu');menu.replaceChildren();menu.hidden=true
   $('mahjong-help').textContent=match.mode==='half'
-    ?'半自摸：可碰杠、可抢杠胡；抢杠胡暂按2倍，杠/花分待确认。'
-    :'全自摸：两张不同金，只能暗杠和自摸；4/5/6金倒暂按4/8/16倍，杠/花分待确认。'
+    ?'半自摸：可碰杠、可抢杠胡；张开手掌或滑动可推弃牌；语音播报已开启。'
+    :'全自摸：两张不同金，只能暗杠和自摸；张开手掌或滑动可推弃牌；语音播报已开启。'
   const prompt=!!s.pendingPrompt||!!s.humanWin||s.phase==='finished'||(s.phase==='discard'&&s.turn===s.humanSeat&&s.humanKongs.length>0)
   if(s.pendingPrompt||s.humanKongs.length||s.humanWin)matchPanelManual=false
   const compact=!!matchMode&&!matchPanelManual
