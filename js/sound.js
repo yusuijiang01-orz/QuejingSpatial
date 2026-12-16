@@ -3,22 +3,36 @@
   const Q = window.Q = window.Q || {};
   // 绒布吸收高频，保留桌板低频和短促的陶瓷余音。
   const profiles = {
-    grab: { modes: [[530,.11,.021],[1210,.15,.012],[2400,.07,.009]], noise:.24, decay:.022, filter:.21 },
-    hit:  { modes: [[960,.21,.022],[2090,.29,.017],[3620,.22,.012],[5100,.09,.008]], noise:.44, decay:.005, filter:.83 },
-    drop: { modes: [[123,.38,.032],[239,.23,.021],[467,.11,.014],[1560,.035,.006]], noise:.32, decay:.008, filter:.085 }
+    // Short felt friction followed by the faint, bright click of two tile edges.
+    grab: { modes: [[430,.07,.028],[980,.13,.017],[2250,.18,.008],[4100,.06,.004]],
+      noise:.28,decay:.018,filter:.24,transient:.12,transientDecay:.0035 },
+    // A dry edge click with several restrained porcelain/plastic resonances.
+    hit:  { modes: [[720,.12,.024],[1480,.28,.014],[2820,.20,.009],[4600,.12,.005]],
+      noise:.42,decay:.006,filter:.72,transient:.24,transientDecay:.0022 },
+    // Felt absorbs the highs; the body thud remains with a small secondary settle.
+    drop: { modes: [[105,.42,.045],[205,.25,.030],[430,.15,.016],[1180,.08,.009],[2800,.025,.005]],
+      noise:.30,decay:.012,filter:.12,transient:.10,transientDecay:.004 }
   };
   function synth(ctx, kind) {
     const rate = ctx.sampleRate;
     const buffer = ctx.createBuffer(1, Math.ceil(rate * .23), rate);
     const data = buffer.getChannelData(0);
-    const { modes, noise, decay, filter } = profiles[kind];
+    const { modes, noise, decay, filter, transient, transientDecay } = profiles[kind];
+    const partials = modes.map(([hz,gain,tail])=>({
+      hz:hz*(.985+Math.random()*.03),
+      gain:gain*(.92+Math.random()*.16),
+      tail,phase:Math.random()*Math.PI*2
+    }));
     let low = 0;
     for (let i = 0; i < data.length; i++) {
-      const t = i / rate;
-      low += filter * (2 * Math.random() - 1 - low);
-      let value = low * noise * Math.exp(-t / decay);
-      for (const [hz, gain, tail] of modes) {
-        value += gain * Math.exp(-t / tail) * Math.sin(2 * Math.PI * hz * t);
+      const t = i / rate, white = 2 * Math.random() - 1;
+      low += filter * (white - low);
+      // Separate the soft felt/body noise from the brief high-frequency edge transient.
+      let value = low * noise * Math.exp(-t / decay) +
+        (white-low) * transient * Math.exp(-t / transientDecay);
+      for (const p of partials) {
+        value += p.gain * Math.exp(-t / p.tail) *
+          Math.sin(2 * Math.PI * p.hz * t + p.phase);
       }
       data[i] = Math.tanh(value * Math.min(1, t * 3500));
     }
@@ -66,7 +80,9 @@
     }
     function play(kind, intensity = 1, pan = 0) {
       if (!enabled || !ctx || !master || !profiles[kind]) return;
-      const buffer = buffers[kind] || (buffers[kind] = synth(ctx, kind));
+      // A small bank of slightly different strikes avoids a repeated, identical digital click.
+      const bank = buffers[kind] || (buffers[kind] = Array.from({length:6},()=>synth(ctx,kind)));
+      const buffer = bank[Math.floor(Math.random()*bank.length)];
       const level = Math.max(.06, Math.min(1, Number.isFinite(intensity) ? intensity : 1));
       const stereoPan = Math.max(-1, Math.min(1, Number.isFinite(pan) ? pan : 0));
       function strike(delay, gain, pitch) {
@@ -86,6 +102,7 @@
       // Small pitch variation keeps repeated impacts from sounding machine-made.
       const pitch = (.93 + .14 * Math.random()) * (1.025 - .035 * level);
       strike(0, 1, pitch);
+      if (kind === 'grab') strike(.018, .12, pitch * 1.12);
       if (kind === 'drop') strike(.036, .08, pitch * 1.08);
       if (kind === 'hit') strike(.005, .46, pitch * .94);
     }
