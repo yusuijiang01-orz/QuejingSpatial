@@ -277,7 +277,9 @@ function refreshMatchUI(){
   $('mahjong-pass').hidden=!['opening-claim','claim','rob-kong'].includes(s.pendingPrompt)
   $('mahjong-next').hidden=s.phase!=='finished'
   const menu=$('mahjong-kong-menu');menu.replaceChildren();menu.hidden=true
-  $('mahjong-help').textContent=match.mode==='half'?'半自摸：可碰、可杠、可抢杠胡；不可吃牌、不可点炮胡。':'全自摸：不能碰杠别人打出的牌，只能暗杠和自摸；两张不同金，白板按两金计。'
+  $('mahjong-help').textContent=match.mode==='half'
+    ?'半自摸：可碰杠、可抢杠胡；抢杠胡暂按2倍，杠/花分待确认。'
+    :'全自摸：两张不同金，只能暗杠和自摸；4/5/6金倒暂按4/8/16倍，杠/花分待确认。'
 }
 function scheduleMatchAI(delay=360){
   if(matchTimer)clearTimeout(matchTimer)
