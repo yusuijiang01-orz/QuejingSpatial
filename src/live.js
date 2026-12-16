@@ -162,7 +162,11 @@ function observe(){
     const p=v.points.map(pt=>({...view.point(pt),z:pt.z*view.width}))
     return {p,r:p.map(pt=>ray(pt.x,pt.y)),side:v.side,estimated:depthFit(p,v.world,rig.camera.userData.f)}
   }),now)
-  else game.tracks=[]
+  else game.tracks=values.slice(0,2).map(v=>{
+    const p=v.points.map(pt=>({...view.point(pt),z:pt.z*view.width}))
+    const span=(Math.hypot(p[0].x-p[9].x,p[0].y-p[9].y)+Math.hypot(p[5].x-p[17].x,p[5].y-p[17].y))/2
+    return {p,side:v.side,span,time:now,pinched:false,target:null,cursor:{x:(p[4].x+p[8].x)/2,y:(p[4].y+p[8].y)/2}}
+  })
   if(showingHand)rig.hand.capture(video,view,w,h,game.tracks,now,false)
 }
 function closeCamera(){
