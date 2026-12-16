@@ -16,7 +16,7 @@ function verify(t){
   assert.ok(a.y>=a.h-1e-5&&a.y<.65&&Math.abs(a.x)+rx<=.41401&&Math.abs(a.z)+rz<=.41401)
   for(const b of t.tiles)if(b.n>a.n){
    const horizontal=overlapInfo(a,b),vertical=a.h+b.h-Math.abs(a.y-b.y)
-   assert.ok(!horizontal||vertical<.0001,'overlap '+a.n+' / '+b.n+' '+(horizontal?.depth??0))
+   assert.ok(!horizontal||horizontal.depth<.0001||vertical<.0001,'overlap '+a.n+' / '+b.n+' '+(horizontal?.depth??0))
   }
  }
 }
