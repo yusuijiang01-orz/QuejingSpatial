@@ -16,7 +16,7 @@ function skinTexture(){
   texture.repeat.set(3,3);texture.colorSpace=T.NoColorSpace;texture.anisotropy=4
   return texture
 }
-const skinBump=skinTexture()
+let skinBump=null
 function skinMesh(parent,material,sections){
   const curve=new T.CatmullRomCurve3(sections.map(([x,y,z])=>new T.Vector3(x,y,z)))
   const rings=(sections.length-1)*8,N=28,vertices=[],uv=[],indices=[]
@@ -111,7 +111,7 @@ export function makeHand(scene,seat,asset){
     bones[i].position.sub(rest[parent])
     bones[parent].add(bones[i])
   }
-  const skin=new T.MeshPhysicalMaterial({color:[0xd7aa91,0xc9957b,0xe0b39a,0xc58f75][seat],roughness:.52,metalness:0,clearcoat:.035,clearcoatRoughness:.68,sheen:.13,sheenRoughness:.82,vertexColors:true,bumpMap:skinBump,bumpScale:.12})
+  const skin=new T.MeshPhysicalMaterial({color:[0xd7aa91,0xc9957b,0xe0b39a,0xc58f75][seat],roughness:.52,metalness:0,clearcoat:.035,clearcoatRoughness:.68,sheen:.13,sheenRoughness:.82,vertexColors:true,bumpMap:skinBump||(skinBump=skinTexture()),bumpScale:.12})
   const mesh=new T.SkinnedMesh(geometry,skin)
   mesh.frustumCulled=false
   mesh.add(bones[0]);mesh.updateMatrixWorld(true)
