@@ -55,7 +55,7 @@ export function sceneFor(canvas,theme="lake"){
   })
   const faceMaterial=table.face.clone()
   faceMaterial.roughness=.32;faceMaterial.clearcoat=.2;faceMaterial.clearcoatRoughness=.25
-  faceMaterial.bumpMap=tileGrain;faceMaterial.bumpScale:.000018
+  faceMaterial.bumpMap=tileGrain;faceMaterial.bumpScale=.000018
   const ivory=batch(new RoundedBoxGeometry(.033,.045,.016,1,.0024),ivoryMaterial)
   const back=batch(new RoundedBoxGeometry(.03296,.04496,.0076,1,.0017),backMaterial)
   ivory.castShadow=true;back.castShadow=true;ivory.receiveShadow=true;back.receiveShadow=true
