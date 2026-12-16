@@ -128,3 +128,11 @@ test('抢金 transfers the physical indicator tile into the winner hand',()=>{
   assert.deepEqual(game.goldIndicators,[])
   assert.deepEqual(game.goldFaces,[9])
 })
+
+test('a player is never locked out when every concealed tile is a wildcard',()=>{
+  const game=new R.LongyanGame({mode:'half'})
+  game.goldFaces=[9];game.turn=0;game.phase='discard'
+  game.players[0].hand=[9,9,9,9,34,34,34,34,9,9,34,34,9,34]
+  assert.equal(game.discard(0,9),true)
+  assert.equal(game.players[0].hand.length,13)
+})
