@@ -37,7 +37,10 @@ test('half-auto three gold and full-auto 4–6 gold threshold',()=>{
   assert.equal(R.analyzeWin([5,5,5],{goldFaces:[5],mode:'half'}).kind,'three-gold')
   assert.equal(R.analyzeWin([5,5,6,6],{goldFaces:[5,6],mode:'full'}).kind,'gold-draw')
   assert.equal(R.analyzeWin([5,5,6],{goldFaces:[5,6],mode:'full'}).win,false)
-  assert.equal(R.countGold([34,34],[], 'full'),4)
+  // 假金不计金数：白板只有本身是翻出的正金时才算金。
+  assert.equal(R.countGold([34,34],[], 'full'),0)
+  assert.equal(R.countGold([34,34,34],[25],'half'),0)
+  assert.equal(R.countGold([34,34,34],[34],'half'),3)
 })
 
 test('single tour and scoring ladder',()=>{
@@ -114,6 +117,52 @@ test('full-auto indicators must be distinct without losing a tile from the wall'
   game.revealGoldIndicators()
   assert.deepEqual(game.goldIndicators,[7,6])
   assert.deepEqual(game.wall,[7])
+})
+
+test('white dragon stands in for the gold face, not an arbitrary tile',()=>{
+  const base=[1,2,3,10,11,12,19,20,21,28,28]
+  const gap=[...base,24,26]
+  assert.equal(R.analyzeWin([...gap,34],{goldFaces:[25]}).win,true)
+  assert.equal(R.analyzeWin([...base,1,5,34],{goldFaces:[25]}).win,false)
+  assert.equal(R.analyzeWin([...gap,25],{goldFaces:[25]}).win,true)
+  assert.equal(R.analyzeWin([...base,1,2,34],{goldFaces:[34]}).win,true)
+})
+
+test('fake-gold white dragons never make 三金倒 and never advance tour',()=>{
+  const scattered=[1,2,4,6,8,11,15,19,22,25,28]
+  assert.equal(R.analyzeWin([...scattered,34,34,34],{goldFaces:[25],mode:'half'}).win,false)
+  assert.equal(R.analyzeWin([...scattered,34,34,34],{goldFaces:[34],mode:'half'}).kind,'three-gold')
+  // 假金只顶替真金牌面：真金六筒时白板=六筒，可凑六七八筒。
+  const base=[1,2,3,10,11,12,19,20,21,28,28]
+  assert.equal(R.analyzeWin([...base,34,16,17],{goldFaces:[15]}).win,true)
+  assert.equal(R.analyzeWin([...base,34,16,17],{goldFaces:[25]}).win,false)
+  const game=new R.LongyanGame({mode:'half'})
+  game.goldFaces=[9];game.turn=0;game.phase='discard'
+  game.players[0].hand=[1,2,3,10,11,12,19,20,21,28,28,28,9,34]
+  assert.equal(game.canDiscardWildForTour(0,34),false)
+})
+
+test('fake-gold white dragon discards freely; real gold only via tour',()=>{
+  const game=new R.LongyanGame({mode:'half'})
+  game.goldFaces=[9];game.turn=0;game.phase='discard'
+  game.players[0].hand=[1,2,3,10,11,12,19,20,21,28,28,5,34,9]
+  assert.equal(game.discard(0,34),true)
+  assert.equal(game.players[0].tourLevel,0)
+  game.phase='discard';game.turn=0
+  game.players[0].hand=[1,2,3,10,11,12,19,20,21,28,28,5,34,9]
+  assert.equal(game.discard(0,9),false)
+  game.players[0].hand=[1,2,3,10,11,12,19,20,21,28,28,28,9,9]
+  assert.equal(game.discard(0,9),true)
+  assert.equal(game.players[0].tourLevel,1)
+})
+
+test('two golds in hand cannot rob the exposed gold as a third for 三金倒',()=>{
+  const scattered=[9,9,1,2,4,6,8,11,15,19,22,25,28]
+  const claim=R.analyzeWin([...scattered,9],{goldFaces:[9],winMethod:'gold-claim',winningTile:9})
+  assert.equal(claim.win,false)
+  assert.equal(R.analyzeWin([...scattered,9],{goldFaces:[9],winMethod:'initial'}).kind,'three-gold')
+  const ready=[1,2,3,10,11,12,19,20,21,28,28,28,7]
+  assert.equal(R.analyzeWin([...ready,9],{goldFaces:[9],winMethod:'gold-claim',winningTile:9}).win,true)
 })
 
 test('抢金 transfers the physical indicator tile into the winner hand',()=>{

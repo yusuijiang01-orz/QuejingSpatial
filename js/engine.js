@@ -207,7 +207,7 @@
         const rx = size * (0.5 * c + 0.725 * s);
         const ry = size * (0.725 * c + 0.5 * s);
         tiles.push({
-          id: i + 1, x: w / 2 + (i - 2) * pitch, y: h * 0.49 + stagger[i] * size,
+          id: i + 10, x: w / 2 + (i - 2) * pitch, y: h * 0.49 + stagger[i] * size,
           z: 0, angle, rx, ry, vx: 0, vy: 0, vz: 0,
           minX: margin + rx, maxX: w - margin - rx,
           minY: top + ry + liftRatio * size, maxY: h - bottom - ry

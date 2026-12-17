@@ -425,23 +425,24 @@
       }
       return;
     }
-    if(id>=6 && id<=18) {
-      const n=id>9?id-9:id;
-      if(id===10) {
-        // 一条的孔雀尾羽与颈部。
-        for(let i=-3;i<=3;i++) {
-          c.save(); c.translate(0,.19); c.rotate(i*.32);
-          c.fillStyle=i%2?'#007b54':'#17598b';
-          c.beginPath(); c.ellipse(0,-.298,.082,.32,0,0,TAU); c.fill();
-          c.fillStyle='#f8d775'; circle(c,.047,0,-.508); c.fill();
-          c.fillStyle='#862735'; circle(c,.026,0,-.508); c.fill(); c.restore();
-        }
-        c.fillStyle='#144687'; c.beginPath(); c.ellipse(0,.255,.146,.235,-.32,0,TAU); c.fill();
-        c.strokeStyle='#fff3c6'; c.lineWidth=.12; c.beginPath();
-        c.moveTo(-.04,.26); c.bezierCurveTo(-.17,.1,.17,.03,.067,-.16); c.stroke();
-        c.strokeStyle='#ad1521'; c.lineWidth=.084;c.stroke();circle(c,.083,.05,-.15);c.fill();
-        return;
+    // 牌 id 与龙岩规则一致：1-9 万、10-18 筒、19-27 条。
+    if(id===19) {
+      // 一条的孔雀尾羽与颈部。
+      for(let i=-3;i<=3;i++) {
+        c.save(); c.translate(0,.19); c.rotate(i*.32);
+        c.fillStyle=i%2?'#007b54':'#17598b';
+        c.beginPath(); c.ellipse(0,-.298,.082,.32,0,0,TAU); c.fill();
+        c.fillStyle='#f8d775'; circle(c,.047,0,-.508); c.fill();
+        c.fillStyle='#862735'; circle(c,.026,0,-.508); c.fill(); c.restore();
       }
+      c.fillStyle='#144687'; c.beginPath(); c.ellipse(0,.255,.146,.235,-.32,0,TAU); c.fill();
+      c.strokeStyle='#fff3c6'; c.lineWidth=.12; c.beginPath();
+      c.moveTo(-.04,.26); c.bezierCurveTo(-.17,.1,.17,.03,.067,-.16); c.stroke();
+      c.strokeStyle='#ad1521'; c.lineWidth=.084;c.stroke();circle(c,.083,.05,-.15);c.fill();
+      return;
+    }
+    if((id>=15 && id<=18) || (id>=20 && id<=27)) {
+      const n=id>18?id-18:id-9;
       const rows=[[],[],[1,1],[1,2],[2,2],[2,1,2],[2,2,2],[1,3,3],[2,2,2,2],[3,3,3]][n];
       rows.forEach((count,j)=>{
         for(let k=0;k<count;k++){
@@ -449,7 +450,7 @@
           const y=(j-(rows.length-1)/2)*1.057/rows.length;
           const ink=(n===7&&!j)||(n===5&&j===1)||(n===9&&j===1)?red:
             (n===6&&!j)||(n===8&&j%3===0)||(n===9&&!j)?blue:jade;
-          if(id<10) dot(c,x,y,n===6?.159:n===8?.121:.129,ink);
+          if(id<19) dot(c,x,y,n===6?.159:n===8?.121:.129,ink);
           else {
             c.save(); c.translate(x,y);
             if(n===8) c.rotate((j%2?1:-1)*(k?1:-1)*.41);
@@ -467,8 +468,8 @@
       c.font='bold '+sz+'px "Kaiti SC","KaiTi","Songti SC","SimSun",serif';
       c.textAlign='center';c.textBaseline='middle';c.fillStyle=ink;c.fillText(char,0,y,.82);
     }
-    if(id>=19 && id<=27) {
-      glyph('一二三四五六七八九'[id-19],-.266,.53,'#122b52');
+    if(id>=1 && id<=9) {
+      glyph('一二三四五六七八九'[id-1],-.266,.53,'#122b52');
       glyph('萬',.264,.56,'#bb171e');
     } else if(id>=28 && id<=33) {
       glyph('東南西北中發'[id-28],.015,.85,id===32?'#c91422':id===33?'#00764a':'#132a49');
@@ -486,23 +487,23 @@
       }
       c.fillStyle='#b88a18';circle(c,.05);c.fill();
     }
-    if(id===1) bigDot(c);
-    if(id===2) {
+    if(id===10) bigDot(c);
+    if(id===11) {
       dot(c,0,-.264,.226,jade);
       dot(c,0,.264,.226,blue);
     }
-    if(id===3) {
+    if(id===12) {
       dot(c,-.219,-.326,.182,blue);
       dot(c,0,0,.182,red);
       dot(c,.219,.326,.182,jade);
     }
-    if(id===4||id===5) {
-      const r=id===4?.19:.179, y=id===4?.276:.321;
+    if(id===13||id===14) {
+      const r=id===13?.19:.179, y=id===13?.276:.321;
       for(const x of [-.218,.218]) {
         dot(c,x,-y,r,blue);
-        dot(c,x,y,r,id===4?jade:blue);
+        dot(c,x,y,r,id===13?jade:blue);
       }
-      if(id===5) dot(c,0,0,.181,red);
+      if(id===14) dot(c,0,0,.181,red);
     }
   }
 

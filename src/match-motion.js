@@ -101,7 +101,14 @@ export function animateChanges(old,tiles,meta,held,insertion=-1){
     const {seat,zone}=meta.get(b.n),discard=zone==='discard'
     const sameZone=zone===o.zone&&seat===o.seat
     b.yaw=sameZone?(o.yaw||0):0;b.omega=sameZone?(o.omega||0):0
-    animateTile(b,o.pose,o.n===held?.23:discard?.31:.39,o.n===held?.024:.091,'drop')
+    // Tiles sliding within one rack move together, like a real player nudging
+    // the row or sweeping the whole hand open. Only genuine zone changes
+    // (draw, discard, claim) queue up one action at a time.
+    if(sameZone&&zone==='hand'&&o.n!==held){
+      animateTile(b,o.pose,.2,0,null)
+      continue
+    }
+    animateTile(b,o.pose,o.n===held?.23:discard?.31:.39,o.n===held?.024:discard?.028:.042,'drop')
     if(o.n===held){
       b.flight.seat=0
       delays[0]=.38

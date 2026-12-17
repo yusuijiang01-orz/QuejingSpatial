@@ -46,7 +46,7 @@ test('保留已有命名空间，按屏幕尺寸居中排列，空闲时休眠',
   assert.ok(Q.existing);
   const world = Q.createWorld();
   world.reset();
-  assert.deepEqual(world.tiles.map(t => t.id), [1, 2, 3, 4, 5]);
+  assert.deepEqual(world.tiles.map(t => t.id), [10, 11, 12, 13, 14]);
   near(world.size, 390 * 0.196);
   near(world.tiles[2].x, 422);
   check(world, 844, 390);

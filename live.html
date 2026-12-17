@@ -1,10 +1,10 @@
 <!doctype html><html lang="zh-CN"><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
-<meta name="theme-color" content="#0b1a30"><title>雀境 · 双手实景牌桌</title><link rel="stylesheet" href="live.css"><link rel="icon" href="data:,">
-<script defer src="js/art.js"></script><script defer src="js/sandbox.js"></script><script defer src="js/sound.js"></script><script defer src="js/vision.js?v=2"></script><script defer src="js/live.js"></script></head>
+<meta name="theme-color" content="#0b1a30"><title>雀境 · 龙岩麻将</title><link rel="stylesheet" href="live.css?v=bba41989e718"><link rel="icon" href="data:,">
+<script defer src="js/art.js?v=bba41989e718"></script><script defer src="js/sandbox.js?v=bba41989e718"></script><script defer src="js/sound.js?v=bba41989e718"></script><script defer src="js/room.js?v=bba41989e718"></script><script defer src="js/vision.js?v=bba41989e718"></script><script defer src="js/live.js?v=bba41989e718"></script><script>if('serviceWorker' in navigator&&location.protocol!=='file:')addEventListener('load',()=>navigator.serviceWorker.register('sw.js?v=bba41989e718',{updateViaCache:'none'}).catch(()=>{}));</script></head>
 <body>
 <video autoplay muted playsinline id="cam"></video><canvas id="view" aria-label="可直接抓牌的三维麻将桌"></canvas><canvas id="ui"></canvas>
-<header><a href="./" aria-label="返回主页">‹ 雀境</a><div id="state" role="status">正在加载牌桌…</div><div class="table-tools"><button id="score-badge">积分</button><button id="table-settings" aria-label="牌桌设置">设置</button><button id="help" aria-label="操作说明">?</button></div></header>
+<header><a href="./" aria-label="返回主页">‹ 大厅</a><div id="state" role="status">正在加载牌桌…</div><div class="table-tools"><button id="score-badge">积分</button><button id="table-settings" aria-label="牌桌设置">☰</button><button id="help" aria-label="操作说明">?</button></div></header>
 <aside><button id="perspective" aria-label="切换练习视角">座位</button><button id="setup">实景定位</button><button id="deal">洗牌</button><button id="mahjong">龙岩麻将</button><button id="audio" aria-label="音效">音效开</button><button id="voice" aria-label="语音播报">语音开</button></aside>
 <footer><p id="tip"></p>
 <button id="lock" hidden>固定在这里</button><nav><div class="choose" role="group" aria-label="抓牌数量"><button id="one" aria-pressed="true">单张</button><button id="four" aria-pressed="false">四张</button></div><button id="flip">翻牌</button><button id="stand">摆到面前</button><button id="out">出牌</button></nav></footer>
@@ -12,6 +12,7 @@
   <div class="mahjong-head"><strong>雀境 · 龙岩麻将</strong><button id="mahjong-hide" aria-label="收起">收起</button></div>
   <div class="mahjong-modes"><button id="mode-half" aria-pressed="true">半自摸</button><button id="mode-full" aria-pressed="false">全自摸</button><button id="mahjong-start" class="primary">开始对局</button></div>
   <div id="mahjong-score">东家 0　南家 0　西家 0　北家 0</div>
+  <div id="result" hidden></div>
   <div id="mahjong-message" role="status">选择玩法，开始四人对局。抓住金框牌，看牌后可直接打出或插入手牌。</div>
   <div id="mahjong-win-details" hidden aria-live="polite"></div>
   <div class="mahjong-actions">
@@ -26,9 +27,9 @@
 </section>
 <dialog id="table-menu"><form method="dialog"><button class="close" aria-label="关闭">×</button></form>
 <small>雀境麻将馆</small><h2>牌桌设置</h2><div class="menu-actions">
-<button id="menu-camera">实景定位</button><button id="menu-seat">切换座位视角</button>
+<button id="menu-camera">实景定位</button><button id="menu-seat">切换远近</button>
 <button id="menu-audio">切换音效</button><button id="menu-voice">切换语音</button><button id="menu-rules">玩法与操作</button>
-<button id="menu-exit">退出对局</button></div></dialog>
+<button id="menu-exit">返回大厅</button></div></dialog>
 <dialog id="score-board"><form method="dialog"><button class="close" aria-label="关闭">×</button></form>
 <small>雀境麻将馆</small><h2>积分记录</h2><div class="score-total"><small>本机累计积分</small><strong id="score-total">0</strong></div>
 <h3>本场积分</h3><p id="score-session"></p><p id="score-detail"></p></dialog>
@@ -39,11 +40,11 @@
 <div class="pair"><button id="manual">选四角跟踪</button><button id="marker">定位卡跟踪</button></div>
 <p>光滑或纯色桌面请用 <a href="mark.html" target="_blank">定位卡 ↗</a>。移动手机时保留桌面细节或完整卡片在画面内。</p>
 <button id="practice">触屏练习 · 不使用相机</button><p id="error" role="alert"></p></dialog>
-<dialog id="guide"><form method="dialog"><button class="close" aria-label="关闭">×</button></form><small>操作指南</small><h2>松手放下，点按出牌</h2>
-<p>龙岩麻将对局中，按住或捏住金框牌，看清牌面后直接在桌内松手打出，或拉到想插入的位置松手。抓住手牌推向桌心，出现「松手出牌」后放开。沿手牌左右拖动可插入新位置，等其他人出牌时也能理牌。轻点不会出牌。</p>
-<p>选「单张」只拿一张。选「四张」只拿相邻两墩，缺牌时不会改拿一张。捏合抓牌，张开手指放下。也可以直接在屏幕上点选、拖动。</p>
-<p>移到身前，出现「松手摆到面前」后松开，或点「摆到面前」自动排进手牌。普通松手没有抛掷。需要出牌时选一张，再点「出牌」。</p>
-<p>保持捏合，手腕顺时针转约 60° 立牌，逆时针翻牌。点桌面空白处隐藏或恢复工具。点「洗牌」后可点「发牌」。</p>
-<p>桌面纹理和四角模式都持续跟踪初始画面。跟踪中断时请移开手，回到初始拍摄位置。相机模式的距离由手机位置决定。</p>
+<dialog id="guide"><form method="dialog"><button class="close" aria-label="关闭">×</button></form><small>操作指南</small><h2>摸牌与出牌</h2>
+<p>龙岩麻将对局中，按住金框牌，看清牌面后直接在桌内松手打出，或拉到想插入的位置松手。抓住手牌推向桌心，出现「松手出牌」后放开。沿手牌左右拖动可插入新位置，等其他人出牌时也能理牌。轻点不会出牌。</p>
+<p id="play-rules"></p><p class="lab">选「单张」只拿一张。选「四张」只拿相邻两墩，缺牌时不会改拿一张。捏合抓牌，张开手指放下。也可以直接在屏幕上点选、拖动。</p>
+<p class="lab">移到身前，出现「松手摆到面前」后松开，或点「摆到面前」自动排进手牌。普通松手没有抛掷。需要出牌时选一张，再点「出牌」。</p>
+<p class="lab">保持捏合，手腕顺时针转约 60° 立牌，逆时针翻牌。点桌面空白处隐藏或恢复工具。点「洗牌」后可点「发牌」。</p>
+<p class="lab">桌面纹理和四角模式都持续跟踪初始画面。跟踪中断时请移开手，回到初始拍摄位置。相机模式的距离由手机位置决定。</p>
 <button id="matte">手部遮挡已开</button><button id="back" class="primary">回到牌桌</button></dialog>
 </body></html>

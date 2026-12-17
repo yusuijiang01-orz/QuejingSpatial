@@ -38,11 +38,15 @@ function suitPotential(counts) {
 }
 
 function handPotential(hand, goldFaces = []) {
-  const gold = new Set([...goldFaces, 34]);
+  const gold = new Set(goldFaces);
+  // Mirror the adjudicator: with one revealed gold a white dragon is a natural
+  // copy of that gold's face, not a free joker.
+  const whiteFace = gold.size === 1 && !gold.has(34) ? goldFaces[0] : null;
   const counts = Array(34).fill(0);
   let wild = 0;
   for (const tile of hand) {
-    if (gold.has(tile)) wild++;
+    if (tile === 34 && whiteFace) counts[whiteFace - 1]++;
+    else if (tile === 34 || gold.has(tile)) wild++;
     else if (tile >= 1 && tile <= 34) counts[tile - 1]++;
   }
   let value = wild * 5.4;
@@ -58,7 +62,8 @@ function handPotential(hand, goldFaces = []) {
 
 export function chooseAIDiscard(hand, goldFaces = [], rng = Math.random) {
   if (!hand.length) return null;
-  const candidates = [...new Set(hand)].filter(tile => !isWildTile(tile, goldFaces));
+  // 假金白板可自由打出，只排除真金；白板按真金牌面参与手牌价值评估。
+  const candidates = [...new Set(hand)].filter(tile => !goldFaces.includes(tile));
   const pool = candidates.length ? candidates : [...new Set(hand)];
   let best = -Infinity, choices = [];
   for (const tile of pool) {

@@ -1,3 +1,4 @@
+import {player} from './seated-player.js'
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 
@@ -25,7 +26,7 @@ function skinMesh(parent,material,sections){
     const u=i/rings,p=curve.getPoint(u),axis=curve.getTangent(u)
     const up=new T.Vector3().crossVectors(axis,ref).normalize()
     const across=new T.Vector3().crossVectors(up,axis)
-    const k=Math.min(sections.length-2,Math.floor(i/5)),t=i/5-k
+    const k=Math.min(sections.length-2,Math.floor(i/8)),t=i/8-k
     const radius=j=>T.MathUtils.lerp(sections[k][j]??sections[k][3],sections[k+1][j]??sections[k+1][3],t)
     for(let j=0;j<N;j++){
       const a=j*2*Math.PI/N,v=p.clone().addScaledVector(across,radius(3)*Math.cos(a)).addScaledVector(up,radius(4)*Math.sin(a))
@@ -112,15 +113,41 @@ export function makeHand(scene,seat,asset){
     bones[parent].add(bones[i])
   }
   const bumpMap=typeof document==='undefined'?null:(skinBump||(skinBump=skinTexture()))
-  const skin=new T.MeshPhysicalMaterial({color:[0xd7aa91,0xc9957b,0xe0b39a,0xc58f75][seat],roughness:.52,metalness:0,clearcoat:.035,clearcoatRoughness:.68,sheen:.13,sheenRoughness:.82,vertexColors:true,bumpMap,bumpScale:.12})
+  const skin=new T.MeshPhysicalMaterial({color:[0xd7aa91,0xc9957b,0xbc866a,0xc58f75][seat],roughness:.52,metalness:0,clearcoat:.035,clearcoatRoughness:.68,sheen:.13,sheenRoughness:.82,vertexColors:true,bumpMap,bumpScale:.12})
   const mesh=new T.SkinnedMesh(geometry,skin)
-  mesh.frustumCulled=false
+  mesh.frustumCulled=false;mesh.castShadow=true;mesh.receiveShadow=true
   mesh.add(bones[0]);mesh.updateMatrixWorld(true)
   mesh.bind(new T.Skeleton(bones))
   wrist.add(mesh)
-  const cloth=new T.MeshStandardMaterial({color:[0x243d56,0x395d55,0x643d46,0x42476a][seat],roughness:.92})
-  skinMesh(wrist,cloth,[[0,0,0,1],[0,0,3,36,24],[0,0,18,37,25],[1,0,28,41,29],[5,6,180,45,35],[9,33,560,53,43],[12,124,1200,60,52],[14,310,1800,65,56]])
-  skinMesh(wrist,new T.MeshStandardMaterial({color:0xc9a369}),[[0,0,10,37,25],[0,0,13,38,26]])
+  const cloth=new T.MeshStandardMaterial({color:[0x243d56,0x474626,0x594674,0x292629][seat],roughness:.92})
+  const sleeve=skinMesh(wrist,cloth,[[0,0,0,1],[0,0,3,36,24],[0,0,18,37,25],[1,0,28,41,29],[5,6,180,45,35],[9,33,560,53,43],[12,124,1200,60,52]])
+  sleeve.castShadow=true;sleeve.receiveShadow=true
+  // Keep the other end of each moving cuff attached to the seated player.
+  const pos=sleeve.geometry.attributes.position,restSleeve=pos.array.slice()
+  const end=V(),elbow=V(),offset=V()
+  sleeve.frustumCulled=false;sleeve.castShadow=true;sleeve.receiveShadow=true
+  function fitSleeve(sign){
+    if(seat===0)return
+    
+    const a=seat*Math.PI/2,c=Math.cos(a),s=Math.sin(a)
+    const x=sign*(.24),z=1.22
+    wrist.worldToLocal(end.set(c*x+s*z,.14,c*z-s*x))
+    wrist.worldToLocal(elbow.set(c*x+s*.56,.025,c*.56-s*x))
+    const distance=end.length()
+    if(distance>530)end.multiplyScalar(530/distance)
+    elbow.copy(end).multiplyScalar(.51)
+    elbow.y+=24
+    for(let i=0;i<pos.count;i++){
+      const j=i*3,t=Math.max(0,(restSleeve[j+2]-28)/1172)
+      if(!t)continue
+      offset.set(0,0,28).multiplyScalar((1-t)**2).addScaledVector(elbow,2*t*(1-t)).addScaledVector(end,t*t)
+      const taper=1
+      pos.setXYZ(i,offset.x+(restSleeve[j]-12*t)*taper,offset.y+(restSleeve[j+1]-124*t*t)*taper,offset.z)
+    }
+    pos.needsUpdate=true
+    sleeve.geometry.computeVertexNormals()
+  }
+  if(seat!==2)skinMesh(wrist,new T.MeshStandardMaterial({color:0xc9a369}),[[0,0,10,37,25],[0,0,13,38,26]])
   root.add(wrist);scene.add(root);root.scale.setScalar(.001)
   const solve=starts.map(i=>chain(bones,rest,i))
   const resting=[V(-42,-35,-93),V(-21,-36,-133),V(0,-36,-136),V(20,-36,-126),V(39,-36,-110)]
@@ -136,7 +163,7 @@ export function makeHand(scene,seat,asset){
       solve[j](tip,j===0?.35:.66+.22*idle)
     }
   }
-  return {root,mesh,skin,poseRig:pose,reach:0,releasing:0}
+  return {root,wrist,mesh,skin,fitSleeve,poseRig:pose,reach:0,releasing:0}
 }
 export function tapHeight(t,i){
   const beat=(t%5.6)-i*.175
@@ -145,10 +172,10 @@ export function tapHeight(t,i){
 }
 
 const ease=t=>T.MathUtils.smoothstep(t,0,1)
-export function tableHands(scene,bytes){
+export function tableHands(scene,bytes,actorBytes){
   let asset
   loadHand(bytes).then(result=>{asset=result}).catch(e=>console.error('手部骨骼加载失败',e))
-  const hands=[],active=[]
+  const hands=[],active=[],updatePlayer=player(scene,actorBytes)
   const mask=document.createElement('canvas')
   mask.width=mask.height=64
   const ink=mask.getContext('2d'),fade=ink.createRadialGradient(32,32,2,32,32,32)
@@ -212,22 +239,40 @@ export function tableHands(scene,bytes){
       const spread=(1-idle)*Math.max(1-ease((reach-.72)/.28),ease(h.releasing/.075))
       const cross=p?sign*(c*p.x-s*p.z):0
       const yaw=base+sign*(.26+u*(seat===0?.59-.68*cross:.04-.45*cross))
-      const x=sign*(seat===0?.309:.26),z=.416
+      const x=sign*(seat===0?.309:seat===2?.211:.26),z=.416
       root.rotation.set(0,yaw,0,'YXZ')
       root.position.set(
         T.MathUtils.lerp(c*x+s*z,p?.x??0,u),
         T.MathUtils.lerp(-.012,(p?.y??0)+.002+.012*(1-Math.abs(p?.face??1)),u)+.095*Math.sin(Math.PI*u),
         T.MathUtils.lerp(c*z-s*x,p?.z??0,u))
+      // Keep wrists within a seated arm’s reach of their own table edge.
+      const anchor=V(s*.52,.075,c*.52)
+      if(seat!==2&&!target&&!reach){
+        const delta=root.position.clone().sub(anchor)
+        if(delta.length()>.51)root.position.copy(anchor).add(delta.setLength(.51))
+      }
       const flat=ease(Math.abs(p?.face??1))
       const taps=[0,1,2,3,4].map(i=>left?0:idle*tapHeight(time+seat*1.37,i))
       h.poseRig(idle,spread,taps,20+flat*7)
       root.updateMatrixWorld(true)
+      if(p&&reach>0){
+        const bones=h.mesh.skeleton.bones
+        const pinch=V().setFromMatrixPosition(bones[4].matrixWorld)
+          .add(V().setFromMatrixPosition(bones[9].matrixWorld)).multiplyScalar(.5)
+        const correction=V(p.x,p.y,p.z).sub(pinch).multiplyScalar(u)
+        root.position.add(correction)
+        root.updateMatrixWorld(true)
+      }
+      if(target||reach||h.lastPose!==innerWidth||h.lastHeight!==innerHeight){h.fitSleeve(sign);h.lastPose=reach?null:innerWidth;h.lastHeight=innerHeight}
       shade(point.set(26,50,46).applyMatrix4(root.matrixWorld),.125,.16,yaw)
       for(const i of [4,9,14,19,24]){
         point.setFromMatrixPosition(h.mesh.skeleton.bones[i].matrixWorld)
         if(point.y<.04)shade(point,.032,.035,yaw)
       }
     }
+    const ready=updatePlayer(targets,dt,practice&&match)
+    if(practice&&match)for(const i of [4,5])hands[i].root.visible=ready
     shadows.instanceMatrix.needsUpdate=true
   }
 }
+

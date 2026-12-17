@@ -79,7 +79,8 @@ function fabric(c,w,h,scene="lake"){
   let seed=11;const rand=()=>((seed=Math.imul(seed,1664525)+1013904223>>>0)/4294967296);
   let data=c.createImageData(w,h);
   for(let i=0;i<data.data.length;i+=4){
-    let v=(rand()+rand()-1)*31;const rgb=({lake:[44,95,147],bamboo:[35,99,78],amber:[111,57,61]})[scene]||[44,95,147];
+    const u=(i/4%w)/w-.5,t=Math.floor(i/4/w)/h-.5;
+    const v=(rand()+rand()-1)*23-39*(u*u+t*t)+5;const rgb=({lake:[26,87,121],bamboo:[12,116,76],amber:[111,57,61]})[scene]||[44,95,147];
     data.data.set([rgb[0]+v,rgb[1]+v,rgb[2]+v,255],i);
   }
   c.putImageData(data,0,0);
@@ -193,7 +194,7 @@ export function machine(live=false,scene="lake"){
     }
     const slot=group(root,'Slot'+i,0,TOP,0,angle);
     box(slot,graphite,.625,.003,.0517,.0002,-.067,-.0014,.272);
-    box(slot,surface('Tray',0x2c5988,.89),.623,.0006,.049,.0002,-.067,.00038,.272);
+    box(slot,surface('Tray',({bamboo:0x0b6645,amber:0x643237,lake:0x174c6b})[scene]??0x174c6b,.93),.623,.0006,.049,.0002,-.067,.00038,.272);
     slots.push(slot);batch(slot);
     const wall=group(root,'Wall'+i,0,TOP,0,angle);
     const hand=group(root,'Hand'+i,0,TOP,0,angle);

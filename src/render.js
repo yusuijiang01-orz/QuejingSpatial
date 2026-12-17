@@ -1,3 +1,4 @@
+
 import handBytes from '../models/webxr-hand.glb'
 import {tableHands} from './table-hands.js'
 import {handLayer} from './handLayer.js'
@@ -77,21 +78,21 @@ export function sceneFor(canvas,theme="lake"){
   }))
   poolLight.rotation.x=-Math.PI/2;poolLight.position.y=-.749;studio.add(poolLight)
 
-  scene.add(new T.HemisphereLight(0xfff8ef,0x8a9baa,1.42))
+  scene.add(new T.HemisphereLight(0xfff8ef,0x8a9baa,1.14))
   const fill=new T.DirectionalLight(0xdceaff,.52)
   fill.position.set(.55,.62,-.42);scene.add(fill)
   const rim=new T.DirectionalLight(0xffd8ad,.42)
   rim.position.set(.15,.48,.72);scene.add(rim)
   const key=new T.PointLight(0xffd9b2,.38,3.4)
   key.position.set(-1.05,1.55,1.25);scene.add(key)
-  const sun=new T.DirectionalLight(0xfff4df,2.05)
+  const sun=new T.DirectionalLight(0xfff4df,2.18)
   sun.position.set(-.4,1,.32);sun.castShadow=true
   sun.shadow.mapSize.set(1024,1024)
   sun.shadow.camera.left=-.82;sun.shadow.camera.right=.82
   sun.shadow.camera.top=.82;sun.shadow.camera.bottom=-.82
   sun.shadow.camera.near=.01;sun.shadow.camera.far=2.4
-  sun.shadow.bias=-.00018;sun.shadow.normalBias=.009
-  sun.shadow.radius=3;sun.shadow.camera.updateProjectionMatrix();scene.add(sun)
+  sun.shadow.bias=-.00005;sun.shadow.normalBias=.00065
+  sun.shadow.radius=2;sun.shadow.camera.updateProjectionMatrix();scene.add(sun)
   table.root.traverse(o=>{if(o.isMesh){o.receiveShadow=true;o.castShadow=true}})
   const batch=(geo,mat,n=144)=>{
     const o=new T.InstancedMesh(geo,mat,n)
@@ -137,7 +138,7 @@ export function sceneFor(canvas,theme="lake"){
   faceMaterial.onBeforeCompile=s=>{
     s.vertexShader='attribute vec2 shift;\n'+s.vertexShader.replace('#include <uv_vertex>','#include <uv_vertex>\nvMapUv=(vMapUv+shift)/vec2(8.,6.);')
   }
-  const print=batch(faces,faceMaterial);print.castShadow=false;print.receiveShadow=false
+  const print=batch(faces,faceMaterial);print.castShadow=false;print.receiveShadow=true
   const shade=document.createElement('canvas');shade.width=shade.height=64
   const ctx=shade.getContext('2d'),soft=ctx.createRadialGradient(32,32,3,32,32,31)
   soft.addColorStop(0,'rgba(5,8,14,.42)')
@@ -145,7 +146,7 @@ export function sceneFor(canvas,theme="lake"){
   soft.addColorStop(1,'rgba(5,8,14,0)')
   ctx.fillStyle=soft;ctx.fillRect(0,0,64,64)
   const shadows=batch(new T.PlaneGeometry(1,1),new T.MeshBasicMaterial({
-    map:new T.CanvasTexture(shade),transparent:true,opacity:.58,depthWrite:false,toneMapped:false
+    map:new T.CanvasTexture(shade),transparent:true,opacity:.73,depthWrite:false,toneMapped:false
   }))
   shadows.renderOrder=1
   const obj=new T.Object3D(),m=new T.Matrix4(),tmp=new T.Matrix4(),shadowProbe={}
@@ -163,10 +164,10 @@ export function sceneFor(canvas,theme="lake"){
   const drawHands=tableHands(scene,handBytes)
   let last=0
   function draw(game,dt,rise,green){
-    studio.visible=!!game.practice
+    studio.visible=!!game.practice&&!game.inMatch
     table.base.visible=!!game.practice
-    table.blue.color.set(green?0x137964:0x2859b4)
-    backMaterial.color.set(green?0x137964:0x2859b4)
+    table.blue.color.set(green?0x137964:0x337eda)
+    backMaterial.color.set(green?0x137964:0x337eda)
     glow.count=0;print.count=0
     for(const b of game.tiles){
       const i=b.n
@@ -214,3 +215,5 @@ export function sceneFor(canvas,theme="lake"){
   }
   return {camera,renderer,draw,roll,hand:handLayer(scene,camera)}
 }
+
+

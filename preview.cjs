@@ -7,10 +7,11 @@ const { spawn } = require('node:child_process');
 const root = fs.realpathSync(__dirname);
 const port = process.argv[2] === '--tunnel' ? 34974 : 8765;
 const localURL = 'http://127.0.0.1:' + port + '/';
-const allowed = /^\/(?:(?:index|studio|play|live|mark)\.html|(?:style|studio|studio-view|live)\.css|models\/(?:(?:Floor|Tabletop)(?:Blue|Green)?\.usdz|(?:ar|mark)\.svg)|js\/[\w-][\w.-]*\.js|vendor\/(?:vision_bundle\.mjs|hand_landmarker\.task|wasm\/[\w-][\w.-]*\.(?:wasm|js)))$/;
+const allowed = /^\/(?:(?:index|studio|play|live|mark)\.html|sw\.js|(?:style|studio|studio-view|live)\.css|assets\/sound\/[\w-]+\.mp3|models\/(?:(?:Floor|Tabletop)(?:Blue|Green)?\.usdz|(?:ar|mark)\.svg)|js\/[\w-][\w.-]*\.js|vendor\/(?:vision_bundle\.mjs|hand_landmarker\.task|wasm\/[\w-][\w.-]*\.(?:wasm|js)))$/;
 const mime = {
   '.usdz':'model/vnd.usdz+zip',
   '.svg':'image/svg+xml',
+  '.mp3':'audio/mpeg',
   '.html': 'text/html; charset=utf-8',
   '.css': 'text/css; charset=utf-8',
   '.js': 'text/javascript; charset=utf-8',
@@ -21,7 +22,9 @@ const mime = {
 
 async function serve(req, res) {
   res.setHeader('X-Content-Type-Options', 'nosniff');
-  res.setHeader('Cache-Control', req.url.split('?')[0].startsWith('/vendor/') ? 'public, max-age=604800' : 'no-store');
+  // no-store：禁止 Cloudflare 边缘与浏览器 HTTP 缓存留存（本地缓存交给 Service Worker），
+  // 否则边缘节点会把旧构建缓存数小时，导致更新到不了用户。
+  res.setHeader('Cache-Control', 'no-store');
   if (!['GET', 'HEAD'].includes(req.method)) {
     return res.writeHead(405, {Allow: 'GET, HEAD'}).end();
   }
@@ -35,9 +38,16 @@ async function serve(req, res) {
     if (await fs.promises.realpath(file) !== file) return res.writeHead(404).end();
     const stat = await fs.promises.stat(file);
     if (!stat.isFile()) return res.writeHead(404).end();
+    // 协商缓存：Service Worker 与浏览器都用 ETag 复核，更新后立刻失效。
+    const etag = 'W/"' + stat.size + '-' + Math.floor(stat.mtimeMs) + '"';
+    if (req.headers['if-none-match'] === etag) {
+      res.writeHead(304, { ETag: etag });
+      return res.end();
+    }
     const headers = {
       'Content-Type': mime[path.extname(file)],
-      'Content-Length': stat.size
+      'Content-Length': stat.size,
+      ETag: etag
     };
     let start=0, end=stat.size-1, status=200;
     if (file.endsWith('.usdz')) {

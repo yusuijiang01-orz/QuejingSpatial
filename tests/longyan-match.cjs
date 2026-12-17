@@ -15,11 +15,12 @@ function seeded(seed=123456789){
   return ()=>((state=Math.imul(state,1664525)+1013904223>>>0)/4294967296)
 }
 
-test('AI keeps gold/white wildcards when natural discards exist',()=>{
-  const hand=[1,2,3,10,11,12,19,20,21,28,28,34,7,9]
-  const tile=chooseAIDiscard(hand,[9],()=>0)
-  assert.notEqual(tile,9)
+test('AI keeps real gold; fake white is valued as the gold face and kept when useful',()=>{
+  const hand=[1,2,3,10,11,12,19,20,21,28,28,34,16,17]
+  const tile=chooseAIDiscard(hand,[15],()=>0)
   assert.notEqual(tile,34)
+  const withGold=[1,2,3,10,11,12,19,20,21,28,28,5,15,15]
+  assert.notEqual(chooseAIDiscard(withGold,[15],()=>0),15)
 })
 
 test('win judge accounts for exposed pong/kong meld count',()=>{

@@ -17,7 +17,7 @@ export function recordRound(delta,win){
   return p
 }
 export function readScene(){
-  try{return scenes.find(s=>s.id===localStorage.getItem(sceneKey))?.id||'lake'}catch{return 'lake'}
+  try{return scenes.find(s=>s.id===localStorage.getItem(sceneKey))?.id||'bamboo'}catch{return 'bamboo'}
 }
 export function selectScene(id){
   if(!scenes.some(s=>s.id===id))return

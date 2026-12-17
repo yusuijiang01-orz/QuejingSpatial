@@ -80,8 +80,8 @@ test('off-centre tile-to-tile impacts transfer angular momentum',()=>{
   table.step(1/60)
   assert.ok(Math.abs(first.omega)>.02||Math.abs(second.omega)>.02,
     'an offset collision should create spin on at least one tile')
-  assert.equal(table.sound.kind,'hit')
-  assert.ok(table.sound.intensity>0&&table.sound.intensity<=1)
+  // 牌碰牌刻意不出声：真实牌桌上只有牌落到桌面才有动静。
+  assert.notEqual(table.sound.kind,'hit')
 })
 
 test('rotated tile corners stay inside the physical table boundary',()=>{

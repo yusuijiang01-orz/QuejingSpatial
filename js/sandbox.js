@@ -2,8 +2,8 @@
   'use strict';
   const Q = window.Q;
   const numbers = [...'一二三四五六七八九'];
-  Q.names = ['', ...['筒','条','万'].flatMap(s => numbers.map(n => n+s)),
-    '东风','南风','西风','北风','红中','发财','白板', ...'春夏秋冬梅兰竹菊'];
+  Q.names = ['', ...['万','筒','条'].flatMap(s => numbers.map(n => n+s)),
+    '东风','南风','西风','北风','红中','发财','白板', ...'梅兰竹菊春夏秋冬'];
   const depth = .205, limit = 4;
   const distance = (a,b) => (a.x-b.x)**2 + (a.y-b.y)**2;
   function shuffle(list) {

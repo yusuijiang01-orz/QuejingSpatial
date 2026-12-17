@@ -346,7 +346,9 @@ export class Table {
             if(result.impulse>.003){
               const intensity=clamp(result.impulse*1.7,.12,1)
               const pan=clamp((b.x+c.x)/(2*edge),-1,1)
-              this.soundEvent('hit',intensity,pan)
+              // 牌碰牌不出声：真实牌桌上只有牌落到桌面才有动静，
+              // 抓牌、理牌、牌墙里的相互挤压都是无声的。
+              void intensity;void pan
             }
           }
         }
@@ -354,7 +356,8 @@ export class Table {
         if(b.y<=support+b.h){
           if(b.vy<-.32){
             const impactSpeed=-b.vy
-            this.soundEvent(support>.01?'hit':'drop',clamp((impactSpeed-.32)*.58,.12,1),b.x/edge)
+            // 只有落回桌面才有声；叠到别人牌上不响，避免整行堆牌时连成一片杂音。
+            if(support<=.01)this.soundEvent('drop',clamp((impactSpeed-.32)*.58,.12,1),b.x/edge)
             // Felt suppresses most rebound; retain only a tiny, quickly dying lift.
             b.vy=impactSpeed>.65?Math.min(.16,impactSpeed*.075):0
           }else if(b.vy<0)b.vy=0

@@ -2,13 +2,13 @@
 // adjudication can be used by the web table and the native iOS bridge.
 export const MODE_RULES = Object.freeze({
   half: Object.freeze({
-    key: 'half', label: '半自摸', goldIndicators: 1, whiteAsGold: 1,
+    key: 'half', label: '半自摸', goldIndicators: 1,
     canPong: true, canOpenKong: true, canConcealedKong: true,
     canAddedKong: true, canRobKong: true, threeGold: true,
     goldDrawRange: null
   }),
   full: Object.freeze({
-    key: 'full', label: '全自摸', goldIndicators: 2, whiteAsGold: 2,
+    key: 'full', label: '全自摸', goldIndicators: 2,
     canPong: false, canOpenKong: false, canConcealedKong: true,
     canAddedKong: false, canRobKong: false, threeGold: false,
     goldDrawRange: [4, 6]
@@ -71,24 +71,26 @@ export function isWildTile(tile, goldFaces = []) {
   return tile === 34 || asSet(goldFaces).has(tile);
 }
 
-// A white dragon is one physical joker for hand-shape calculation. In full-auto
-// mode it counts as two golds only for the 4–6 gold instant-win threshold.
+// 真金/假金：只有翻出的金牌本身（正金，含翻出白板的情形）才算金。
+// 白板是假金，仅顶替真金的牌面参与牌型，不计入金数（三金倒/金倒只看真金）。
 export function countGold(hand, goldFaces = [], mode = 'half') {
-  const rules = MODE_RULES[normalizeMode(mode)];
+  normalizeMode(mode);
   const gold = asSet(goldFaces);
-  return hand.reduce((sum, tile) => {
-    if (tile === 34) return sum + rules.whiteAsGold;
-    return sum + (gold.has(tile) ? 1 : 0);
-  }, 0);
+  return hand.reduce((sum, tile) => sum + (gold.has(tile) ? 1 : 0), 0);
 }
 
 function handCounts(hand, goldFaces) {
   const gold = asSet(goldFaces);
   const counts = Array(34).fill(0);
   let jokers = 0;
+  // A white dragon stands in for the revealed gold's printed face (gold 7-bamboo
+  // makes every white dragon a natural 7-bamboo), not a free joker. Only when the
+  // flip itself is a white dragon (正金) does it act as the wild itself.
+  const whiteFace = gold.size === 1 && !gold.has(34) ? [...gold][0] : null;
   for (const tile of hand) {
     if (!Number.isInteger(tile) || tile < 1 || tile > 34) return null;
-    if (tile === 34 || gold.has(tile)) jokers++;
+    if (tile === 34 && whiteFace) counts[whiteFace - 1]++;
+    else if (tile === 34 || gold.has(tile)) jokers++;
     else counts[tile - 1]++;
   }
   return { counts, jokers };
@@ -221,11 +223,16 @@ export function analyzeWin(hand, options = {}) {
   const goldCount = countGold(hand, goldFaces, mode);
   const rules = MODE_RULES[mode];
 
-  if (rules.threeGold && goldCount >= 3) {
-    return { win: true, kind: 'three-gold', goldCount, tourLevel: 0 };
-  }
-  if (rules.goldDrawRange && goldCount >= rules.goldDrawRange[0] && goldCount <= rules.goldDrawRange[1]) {
-    return { win: true, kind: 'gold-draw', goldCount, tourLevel: 0 };
+  // 抢金 must complete a real hand shape. Per Longyan rules a player holding
+  // two golds cannot claim the exposed gold as the third for 三金倒, so the
+  // instant gold wins never apply to a gold-claim evaluation.
+  if (options.winMethod !== 'gold-claim') {
+    if (rules.threeGold && goldCount >= 3) {
+      return { win: true, kind: 'three-gold', goldCount, tourLevel: 0 };
+    }
+    if (rules.goldDrawRange && goldCount >= rules.goldDrawRange[0] && goldCount <= rules.goldDrawRange[1]) {
+      return { win: true, kind: 'gold-draw', goldCount, tourLevel: 0 };
+    }
   }
   const expectedLength = 14 - 3 * meldCount;
   if (hand.length !== expectedLength) return { win: false, reason: '和牌手牌张数与副露数量不符', goldCount, expectedLength };
@@ -457,7 +464,12 @@ export class LongyanGame {
     if (this.phase !== 'opening-claim' || !claim) return false;
     const winner = this.players[player];
     if (claim.kind === 'rob-gold') {
-      if (claim.discardTile != null && !removeCopies(winner.hand, claim.discardTile, 1)) return false;
+      if (claim.discardTile != null) {
+        // The dealer trades one hand tile for the exposed gold. Keep the traded
+        // tile on the table so all 144 physical tiles stay accounted for.
+        if (!removeCopies(winner.hand, claim.discardTile, 1)) return false;
+        winner.discards.push(claim.discardTile);
+      }
       const indicator = this.goldIndicators.shift();
       if (indicator == null) return false;
       winner.hand.push(indicator);
@@ -523,7 +535,8 @@ export class LongyanGame {
 
   canDiscardWildForTour(player, tile) {
     const state = this.players[player];
-    if (!state || !this.isWild(tile) || !state.hand.includes(tile)) return false;
+    // 游金只认真金：假金白板顶替牌面，打出它不算游金。
+    if (!state || !this.goldFaces.includes(tile) || !state.hand.includes(tile)) return false;
     const rest = state.hand.slice();
     if (!removeCopies(rest, tile, 1)) return false;
     return isTourReadyHand(rest, this.goldFaces, state.melds.length);
@@ -535,9 +548,11 @@ export class LongyanGame {
     if (!hand.includes(tile)) return false;
     const rest = hand.slice();
     if (!removeCopies(rest, tile, 1)) return false;
-    const tourReady = this.isWild(tile) && isTourReadyHand(rest, this.goldFaces, state.melds.length);
+    const tourReady = this.goldFaces.includes(tile) && isTourReadyHand(rest, this.goldFaces, state.melds.length);
     const forcedWildDiscard = hand.every(t => this.isWild(t));
-    if (!this.allowDiscardWild && this.isWild(tile) && !tourReady && !forcedWildDiscard) return false;
+    // 假金白板没有出牌限制；真金仍只能游金时打出（含双游/三游）。
+    const freeWhite = tile === 34 && !this.goldFaces.includes(34);
+    if (!this.allowDiscardWild && this.isWild(tile) && !tourReady && !forcedWildDiscard && !freeWhite) return false;
     const nextTourLevel = tourReady ? Math.min(3, (state.tourLevel || 0) + 1) : 0;
     const round = state.discards.length;
     if (!removeCopies(hand, tile, 1)) return false;
