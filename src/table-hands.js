@@ -1,4 +1,7 @@
-import {player} from './seated-player.js'
+import {player as fallback} from './seated-player.js'
+import {lazuli} from './lazuli.js'
+const localAvatar=typeof __LAZULI__!=='undefined' && __LAZULI__
+const player=localAvatar?lazuli:fallback
 import * as T from 'three'
 import {GLTFLoader} from 'three/addons/loaders/GLTFLoader.js'
 
@@ -220,7 +223,7 @@ export function tableHands(scene,bytes,actorBytes){
     }
     for(let id=0;id<8;id++){
       const seat=id>>1,left=id%2,sign=left?-1:1
-      const visible=seat===0?practice:match
+      const visible=localAvatar&&practice&&match?seat===0:seat===0?practice:match
       if(!visible){if(hands[id])hands[id].root.visible=false;continue}
       const h=hands[id]??=makeHand(scene,seat,asset)
       const target=active[seat]===left?targets[seat]:null
@@ -271,7 +274,7 @@ export function tableHands(scene,bytes,actorBytes){
       }
     }
     const ready=updatePlayer(targets,dt,practice&&match)
-    if(practice&&match)for(const i of [4,5])hands[i].root.visible=ready
+    if(!localAvatar&&practice&&match)for(const i of [4,5])hands[i].root.visible=ready
     shadows.instanceMatrix.needsUpdate=true
   }
 }

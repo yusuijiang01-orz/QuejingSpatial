@@ -8,6 +8,7 @@
     "test": "node --test tests/*.cjs"
   },
   "dependencies": {
+    "@pixiv/three-vrm": "^3.6.1",
     "js-aruco2": "^2.0.0",
     "jsfeat": "^0.0.8",
     "three": "0.180.0"

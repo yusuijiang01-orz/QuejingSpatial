@@ -1,6 +1,6 @@
 const esbuild=require('esbuild');
 for(const [src,out] of [['src/live.js','js/live.js'],['src/native.js','ios/engine.js'],['src/studio.js','js/studio.js'],['tools/capture.js','tools/capture.bundle.js']]){
- esbuild.buildSync({entryPoints:[src],bundle:true,loader:{'.glb':'binary','.vrm':'binary'},format:'iife',target:'safari16',outfile:out,minify:true,legalComments:'inline'})
+ esbuild.buildSync({entryPoints:[src],define:{__LAZULI__:src==='src/live.js'?'true':'false'},bundle:true,loader:{'.glb':'binary','.vrm':'binary'},format:'iife',target:'safari16',outfile:out,minify:true,legalComments:'inline'})
 }
 
 // 构建版本号：核心文件内容哈希（忽略 ?v= 查询串，避免自引用导致每次构建都变）。
